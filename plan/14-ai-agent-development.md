@@ -99,7 +99,7 @@ It must contain:
 10. **Device/test constraints** (iPhone 16 Pro, iPad Pro M1; simulator is not enough for color/perf).
 11. **“Do not” list** (see §7).
 12. **Definition of done** (see §6).
-13. **Where the plan lives** (`plan/README.md`, then the relevant doc).
+13. **Where the plan lives** (root `README.md`, then the relevant doc in `plan/`).
 14. **How to update the plan** (decision log entry, not silent edits).
 15. **Coding style: the `ponytail` skill** (default level: full). Include the distilled rules inline so a local model without skill loading still follows them; name the skill for agents that can load it.
 

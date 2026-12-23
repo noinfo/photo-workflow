@@ -4,7 +4,7 @@
 
 - Status: Draft v0.4
 - Date: 2026-12-22
-- This folder: planning only. Code will live elsewhere in the repo later.
+- This repo: planning only for now. Code will live under `app/` later.
 - Working name: "Pocket Darkroom" is a placeholder. Trademark/App Store name check is pending.
 - Project shape: personal-first; optional App Store release later.
 - Build model: AI agents write most of the code; you direct, review, test on devices, and judge the photos. Start with one agent at a time; parallel worktrees are a later optimization, not a starting assumption.
@@ -18,7 +18,7 @@
 3. The highest-risk technical claim is the RAW-to-JPEG match. It is feasible: a proven open-source macOS implementation (LUTzy, MIT) already derives a 3D LUT from a RAW+JPEG pair using Core Image's `CIRAWFilter`. We will port and validate that approach on iOS before building the rest.
 4. The MVP is deliberately narrow: import and pair, one-tap match, basic RAW edits, and an event-share preset with resize/watermark. Printing, sync, and a local web gallery come later.
 5. "Reliable" means edits are never lost, imports resume, exports are verified, and originals are never modified. Reliability is a feature with tests, not a slogan.
-6. The code is written mostly by AI agents. That works only if the repo is agent-legible: small modules, explicit specs, deterministic build/test commands, fixtures, and a human who reviews diffs and tests on real devices. The repo-root `AGENTS.md` includes the `ponytail` skill rules — smallest complete change, no speculative extras, prove it with a test. See [14-ai-agent-development.md](14-ai-agent-development.md).
+6. The code is written mostly by AI agents. That works only if the repo is agent-legible: small modules, explicit specs, deterministic build/test commands, fixtures, and a human who reviews diffs and tests on real devices. The repo-root `AGENTS.md` includes the `ponytail` skill rules — smallest complete change, no speculative extras, prove it with a test. See [14-ai-agent-development.md](plan/14-ai-agent-development.md).
 
 ---
 
@@ -60,7 +60,7 @@ A native iPhone/iPad app that does five things well:
 - SQLite (GRDB) as the system of record; files for LUTs and proxies.
 - Port the MIT-licensed LUTzy reverse-LUT extractor for the MVP; improve the fit later.
 - No cloud dependency, no analytics by default, no account required.
-- Agent-first implementation: vertical slices, tests as the contract, CI on every change, human review before merge. Current stack: Claude Code (paid, limited usage) for hard reasoning/review; local Qwen4 (limited context) for small, well-scoped tasks; open-weight models as fallback/experiments. See [14-ai-agent-development.md](14-ai-agent-development.md).
+- Agent-first implementation: vertical slices, tests as the contract, CI on every change, human review before merge. Current stack: Claude Code (paid, limited usage) for hard reasoning/review; local Qwen4 (limited context) for small, well-scoped tasks; open-weight models as fallback/experiments. See [14-ai-agent-development.md](plan/14-ai-agent-development.md).
 - `AGENTS.md` includes the `ponytail` skill rules (default level: full): the smallest complete change, no unrequested abstractions/options/dependencies, and a test/self-check for non-trivial logic.
 - Schedule is provisional until you measure your actual review/device-testing hours. The roadmap gives ranges, not a promised date.
 - TestFlight/Ad Hoc for personal use; App Store or unlisted distribution only if you decide to release later.
@@ -108,20 +108,20 @@ A native iPhone/iPad app that does five things well:
 
 | Doc | What it answers | Read if you are... |
 |---|---|---|
-| [01-vision-and-scope.md](01-vision-and-scope.md) | Why this exists, principles, scope, non-goals | deciding whether to do it |
-| [02-workflows-and-requirements.md](02-workflows-and-requirements.md) | Current/target workflows, requirements, acceptance criteria | scoping or testing |
-| [03-solution-and-architecture.md](03-solution-and-architecture.md) | Build vs buy, system design, data model, tech stack | building it |
-| [04-raw-look-pipeline.md](04-raw-look-pipeline.md) | The RAW-to-JPEG match, color science, limitations, quality targets | building or reviewing the core |
-| [05-import-transfer-storage.md](05-import-transfer-storage.md) | Sony transfer reality, SD/Photos ingest, pairing, storage | dealing with files |
-| [06-editing-ux.md](06-editing-ux.md) | Screens, gestures, editor layout, accessibility | designing or using it |
-| [07-sharing.md](07-sharing.md) | Export presets, watermark, metadata, event sharing, outbox | sharing photos |
-| [08-printing.md](08-printing.md) | Selphy CP1500, A4 8-page zine, imposition, color tests | printing |
-| [09-roadmap.md](09-roadmap.md) | Phases, estimates, exit criteria, release plan | planning the work |
-| [10-testing-and-reliability.md](10-testing-and-reliability.md) | Test strategy, device matrix, stress tests, release checklist | ensuring quality |
-| [11-risks-decisions-open-questions.md](11-risks-decisions-open-questions.md) | Risk register, decision log, questions for you | deciding/tracking |
-| [12-research-notes.md](12-research-notes.md) | Sources, verified facts, competitive landscape | checking claims |
-| [13-glossary.md](13-glossary.md) | Terms and acronyms | new to the domain |
-| [14-ai-agent-development.md](14-ai-agent-development.md) | How AI agents build this without turning the repo into mush | directing the build |
+| [01-vision-and-scope.md](plan/01-vision-and-scope.md) | Why this exists, principles, scope, non-goals | deciding whether to do it |
+| [02-workflows-and-requirements.md](plan/02-workflows-and-requirements.md) | Current/target workflows, requirements, acceptance criteria | scoping or testing |
+| [03-solution-and-architecture.md](plan/03-solution-and-architecture.md) | Build vs buy, system design, data model, tech stack | building it |
+| [04-raw-look-pipeline.md](plan/04-raw-look-pipeline.md) | The RAW-to-JPEG match, color science, limitations, quality targets | building or reviewing the core |
+| [05-import-transfer-storage.md](plan/05-import-transfer-storage.md) | Sony transfer reality, SD/Photos ingest, pairing, storage | dealing with files |
+| [06-editing-ux.md](plan/06-editing-ux.md) | Screens, gestures, editor layout, accessibility | designing or using it |
+| [07-sharing.md](plan/07-sharing.md) | Export presets, watermark, metadata, event sharing, outbox | sharing photos |
+| [08-printing.md](plan/08-printing.md) | Selphy CP1500, A4 8-page zine, imposition, color tests | printing |
+| [09-roadmap.md](plan/09-roadmap.md) | Phases, estimates, exit criteria, release plan | planning the work |
+| [10-testing-and-reliability.md](plan/10-testing-and-reliability.md) | Test strategy, device matrix, stress tests, release checklist | ensuring quality |
+| [11-risks-decisions-open-questions.md](plan/11-risks-decisions-open-questions.md) | Risk register, decision log, questions for you | deciding/tracking |
+| [12-research-notes.md](plan/12-research-notes.md) | Sources, verified facts, competitive landscape | checking claims |
+| [13-glossary.md](plan/13-glossary.md) | Terms and acronyms | new to the domain |
+| [14-ai-agent-development.md](plan/14-ai-agent-development.md) | How AI agents build this without turning the repo into mush | directing the build |
 
 ---
 
@@ -150,7 +150,7 @@ A native iPhone/iPad app that does five things well:
 | D-019 | Start single-agent; add parallel worktrees only after the loop, CI, and module boundaries are stable | Proposed |
 | D-020 | Adopt the `ponytail` skill as the default coding style in `AGENTS.md` (level: full) | Accepted |
 
-Full rationale and status live in [11-risks-decisions-open-questions.md](11-risks-decisions-open-questions.md).
+Full rationale and status live in [11-risks-decisions-open-questions.md](plan/11-risks-decisions-open-questions.md).
 
 ---
 
@@ -189,8 +189,8 @@ Answered questions are kept for context. New questions are at the bottom.
 8. **Watermark: text, logo, or both?** [Both; text default, logo optional.] This affects the asset model and UI.
 9. **Which A4 printer do you have for zines?** [Unknown; any AirPrint inkjet.] This affects color/paper testing.
 10. **Do you want video support later?** [No.] This would be a separate product.
-11. **How many hours per week can you give to review, device testing, and agent direction?** — **Answered:** currently unknown. Treat 15–20 h/week as a planning placeholder only; measure two weeks of real work and reforecast before committing to a date. See [09-roadmap.md](09-roadmap.md).
-12. **Which agent toolchain will you use?** — **Answered:** tool-agnostic, with a current stack of Claude Code (paid, limited usage) and local Qwen4 (limited context); route by task difficulty/context. See [14-ai-agent-development.md](14-ai-agent-development.md).
+11. **How many hours per week can you give to review, device testing, and agent direction?** — **Answered:** currently unknown. Treat 15–20 h/week as a planning placeholder only; measure two weeks of real work and reforecast before committing to a date. See [09-roadmap.md](plan/09-roadmap.md).
+12. **Which agent toolchain will you use?** — **Answered:** tool-agnostic, with a current stack of Claude Code (paid, limited usage) and local Qwen4 (limited context); route by task difficulty/context. See [14-ai-agent-development.md](plan/14-ai-agent-development.md).
 13. **When do you want to decide on the App Store?** [After three real events with the personal build.] This keeps the MVP focused; release prep is a separate phase.
 14. **What are the Claude Code usage limits or monthly budget?** [Unknown; treat as constrained.] This determines how much hard reasoning/debugging you can delegate versus reserve for yourself.
 15. **When do you want to try parallel worktrees?** [Only after the single-agent loop, CI, and module boundaries are stable.] Parallelism is an optimization, not a starting condition.
@@ -202,7 +202,7 @@ Answered questions are kept for context. New questions are at the bottom.
 1. **Spike the match.** On macOS or iOS, take 10 RAW+JPEG pairs from each camera and recipe, derive a LUT with the LUTzy approach, measure ΔE00 and visual quality. This is the go/no-go gate.
 2. **Confirm the transfer reality on your devices.** Import a RAW+JPEG card into Photos and into Files on the iPad Pro and iPhone 16 Pro; verify pairing, iCloud behavior, and what Imaging Edge Mobile actually sends.
 3. **Build the golden dataset.** 50 pairs per camera across recipes, lighting, skin, sky, foliage, high ISO, black-and-white, cropped, and Adobe RGB.
-4. **Write `AGENTS.md` and the task template.** Build/test commands, module map, coding rules, device constraints, "do not" list. See [14-ai-agent-development.md](14-ai-agent-development.md).
+4. **Write `AGENTS.md` and the task template.** Build/test commands, module map, coding rules, device constraints, "do not" list. See [14-ai-agent-development.md](plan/14-ai-agent-development.md).
 5. **Set up the repo and CI.** `plan/`, `app/`, `AGENTS.md`, a fixture folder, a build/test workflow, and a TestFlight build.
 6. **Run a model-routing pilot.** Give the same small task to local Qwen4 and Claude Code; compare correctness, context fit, time, and review effort. Use the result to set the routing rules.
 7. **Measure two weeks of human hours.** Log brief/review/device/color/rework time per task. Reforecast the calendar with real numbers, not guesses.
@@ -216,9 +216,9 @@ Answered questions are kept for context. New questions are at the bottom.
 
 ```
 /
-├── README.md                 # short repo intro, points to plan/
+├── README.md                 # one-page plan entry point
 ├── AGENTS.md                 # build/test commands, code rules, agent guardrails
-├── plan/                     # this folder
+├── plan/                     # plan docs
 ├── app/                      # Xcode project/workspace (later)
 │   ├── PocketDarkroom.xcodeproj
 │   ├── Packages/
