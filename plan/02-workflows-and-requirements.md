@@ -1,6 +1,6 @@
 # 02 — Workflows and Requirements
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 This document turns the vision into concrete user flows and testable requirements. If a requirement is not here, it is either out of scope or a detail in another document.
 
@@ -58,7 +58,7 @@ This document turns the vision into concrete user flows and testable requirement
 
 1. Import the card into a project (referenced or consolidated).
 2. Match all; review low-confidence pairs.
-3. Edit keepers: exposure, WB, tone, crop; apply a look to a batch.
+3. Edit keepers: exposure, WB, tone, crop/rotate/straighten; apply a look to a batch.
 4. Export full-resolution JPEG/HEIF to Photos/Files.
 5. Export a project bundle (edits, LUTs, thumbnails) for backup.
 6. Optionally delete the card only after verifying the import and backup.
@@ -228,7 +228,7 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 | EDT-03 | Highlights/shadows/whites/blacks | P0 | Smooth, no halos at default; clipping indicators accurate. |
 | EDT-04 | Contrast | P0 | Curve-based; preserves black/white points. |
 | EDT-05 | Saturation/vibrance | P0 | Vibrance protects skin tones reasonably. |
-| EDT-06 | Crop/rotate/straighten/aspect ratios | P0 | Non-destructive; original recoverable. |
+| EDT-06 | Crop/rotate/straighten/flip/aspect ratios | P0 | Non-destructive; 90° rotation, flip H/V, ±15° straighten; crop handles; original recoverable. |
 | EDT-07 | Non-destructive edit stack | P0 | Every change autosaves within 1 s; undo/redo 50 steps. |
 | EDT-08 | Copy/paste/sync adjustments | P1 | Works across selection; excludes per-image LUT. |
 | EDT-09 | HSL/color mixer | P1 | 8 channels; hue/sat/lum. |
@@ -239,6 +239,7 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 | EDT-14 | Reset adjustments / remove match | P0 | Two distinct actions; confirm. |
 | EDT-15 | Before/after | P0 | Press-and-hold; split view on iPad. |
 | EDT-16 | Presets (built-in/user) | P1 | Create/rename/delete; preview. |
+| EDT-17 | Composition guides: rule of thirds and Fibonacci spiral | P0 | Guides toggle on/off; spiral can rotate/mirror; guides are display-only and never appear in export. |
 
 ### 4.5 Sharing and export
 
@@ -388,6 +389,10 @@ Given a referenced project on an ejected card, when I open it, then thumbnails/p
 ### J. Accessibility
 
 Given VoiceOver and XXXL text, when I import, match, and share, then every control is reachable and labeled, and no text is clipped.
+
+### K. Crop and composition guides
+
+Given a matched photo, when I rotate 90°, straighten, flip, crop to 4:5, toggle rule-of-thirds and Fibonacci-spiral guides, and export, then the orientation/crop are correct, the guides are absent from the file, and the original is still recoverable.
 
 ---
 

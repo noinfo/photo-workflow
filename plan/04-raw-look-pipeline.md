@@ -1,6 +1,6 @@
 # 04 — The RAW Look Pipeline
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 This is the technical heart of the product. If this pipeline is not good, the app is just another RAW editor with a nicer share sheet.
 
@@ -348,7 +348,7 @@ Then the basic adjustments:
 
 - exposure, WB, highlights, shadows, whites, blacks, contrast,
 - saturation, vibrance,
-- crop/rotate,
+- crop/rotate/straighten/flip plus rule-of-thirds and Fibonacci-spiral guides,
 - clarity, sharpen, NR (later).
 
 The user can push the look away from the JPEG; that is expected. The app should not “correct” them back.

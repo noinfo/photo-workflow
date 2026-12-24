@@ -1,6 +1,6 @@
 # 10 — Testing and Reliability
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 Reliability is the product promise that matters most after the look. A photo app that loses an edit or a file is worse than a slow one. This document defines how we prove reliability instead of hoping for it.
 
@@ -154,6 +154,15 @@ Do not check the user’s personal photos into a public repo. Use synthetic or c
 - Stale bookmark resolution.
 - Project bundle round-trip.
 
+### 3.6 Crop/rotation/guides
+
+- 90° rotation swaps width/height correctly and is reversible.
+- Flip H/V is idempotent when applied twice; orientation metadata is normalized on export.
+- Straighten keeps the crop inside the image; no transparent/black corners leak into export.
+- Crop rect stays normalized after rotation/flip; reset restores the full frame.
+- Rule-of-thirds and Fibonacci-spiral guides render only in the editor, never in the exported file.
+- Fibonacci guide can rotate/mirror without changing the crop.
+
 ---
 
 ## 4. Integration tests
@@ -182,12 +191,13 @@ Critical flows:
 
 1. First launch → onboarding → photo permission → import from a fixture folder → grid.
 2. Select a pair → match → see quality → adjust exposure → force-quit → reopen → value persists.
-3. Select 10 → share → Event preset → watermark → outbox ready → share sheet appears.
-4. Unpaired RAW → "Choose recipe" → apply → export.
-5. Card removed → offline banner → reconnect → export works.
-6. Full disk → export error → free space → retry.
-7. VoiceOver: import → match → edit → share.
-8. Dynamic Type XXXL: no clipped primary controls.
+3. Open Crop → rotate 90° → straighten → flip → toggle thirds/Fibonacci → export → orientation correct and no guide lines in the file.
+4. Select 10 → share → Event preset → watermark → outbox ready → share sheet appears.
+5. Unpaired RAW → "Choose recipe" → apply → export.
+6. Card removed → offline banner → reconnect → export works.
+7. Full disk → export error → free space → retry.
+8. VoiceOver: import → match → edit → crop → share.
+9. Dynamic Type XXXL: no clipped primary controls.
 
 UI tests should use a launch argument to load a deterministic fixture project and disable animations.
 
@@ -198,6 +208,7 @@ UI tests should use a launch argument to load a deterministic fixture project an
 - Editor at iPhone 16 Pro and iPad Pro 12.9" sizes, light/dark.
 - Grid with paired/unpaired/needs-attention badges.
 - Match panel with Good/Fair/Poor states.
+- Crop panel with rule-of-thirds and Fibonacci-spiral guides, rotated/straightened state.
 - Share screen with/without watermark.
 - Zine flat sheet and folded preview.
 - Error/empty/offline states.

@@ -2,7 +2,7 @@
 
 **Working title.** A Sony-first iPhone/iPad workflow for RAW+JPEG film looks, fast event sharing, and small prints.
 
-- Status: Draft v0.4
+- Status: Draft v0.5
 - Date: 2026-12-22
 - This repo: planning only for now. Code will live under `app/` later.
 - Working name: "Pocket Darkroom" is a placeholder. Trademark/App Store name check is pending.
@@ -71,7 +71,7 @@ A native iPhone/iPad app that does five things well:
 - Minimal first-run permissions/import guidance (not marketing onboarding).
 - Pair RAW+JPEG; show paired/unpaired states.
 - One-tap and batch match; match strength; quality indicator.
-- Basic edits: exposure, WB, highlights/shadows/whites/blacks, contrast, saturation, crop/rotate.
+- Basic edits: exposure, WB, highlights/shadows/whites/blacks, contrast, saturation, crop/rotate/straighten/flip with rule-of-thirds and Fibonacci-spiral guides.
 - Non-destructive edits, autosave, undo/redo.
 - Export full-resolution JPEG/HEIF.
 - Project backup/export bundle (edits + LUTs + thumbnails; originals optional).
@@ -149,6 +149,7 @@ A native iPhone/iPad app that does five things well:
 | D-018 | Route agent work by difficulty/context: local Qwen4 for small tasks, Claude Code for hard reasoning/review | Proposed |
 | D-019 | Start single-agent; add parallel worktrees only after the loop, CI, and module boundaries are stable | Proposed |
 | D-020 | Adopt the `ponytail` skill as the default coding style in `AGENTS.md` (level: full) | Accepted |
+| D-021 | Include crop/rotate/straighten/flip and rule-of-thirds + Fibonacci-spiral guides in the MVP editor | Accepted |
 
 Full rationale and status live in [11-risks-decisions-open-questions.md](plan/11-risks-decisions-open-questions.md).
 
@@ -170,7 +171,7 @@ These are working assumptions. Correct them and the plan changes.
 - Review time is currently unknown. The plan treats the calendar as provisional until you measure two weeks of real review/device-testing work.
 - Parallel worktrees are a later optimization; the first build loop is single-agent.
 - `AGENTS.md` includes the `ponytail` skill rules inline (default level: full); the distilled rules matter because local Qwen4 may not load skills.
-- "Basic RAW processing" means exposure, white balance, tone, color, and crop/rotate in the MVP; lens correction, sharpening, and noise reduction follow in v1.1. It does not mean layers, masks, retouching, or compositing.
+- "Basic RAW processing" means exposure, white balance, tone, color, and crop/rotate/straighten/flip with rule-of-thirds and Fibonacci-spiral guides in the MVP; lens correction, sharpening, and noise reduction follow in v1.1. It does not mean layers, masks, retouching, or compositing.
 - The user is willing to change a few camera settings (for example, DRO) if it materially improves RAW matching.
 
 ---
@@ -245,3 +246,4 @@ Answered questions are kept for context. New questions are at the bottom.
 | 2026-12-22 | 0.2 | Tailored to the actual setup: personal-first with App Store later, AI-agent implementation, iPhone 16 Pro + iPad Pro 12.9" M1, tightened performance targets, added the agent-development operating manual. |
 | 2026-12-22 | 0.3 | Tailored the agent plan to the real tooling: Claude Code (limited usage) + local Qwen4 (limited context), model routing, single-agent first, parallel worktrees as a later optimization, and capacity calibration because review time is unknown. |
 | 2026-12-22 | 0.4 | Added the `ponytail` skill to the `AGENTS.md` contract (default level: full), including the distilled rules inline so local models without skill loading still follow them. |
+| 2026-12-22 | 0.5 | Added crop/rotate/straighten/flip plus rule-of-thirds and Fibonacci-spiral guides as explicit MVP editing requirements, UI, tests, and decisions. |

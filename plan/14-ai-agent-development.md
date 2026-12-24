@@ -1,6 +1,6 @@
 # 14 — AI-Agent Development
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 This project is written mostly by AI agents. That is a legitimate way to build software, but it fails in predictable ways: agents invent APIs, overfit tests, duplicate utilities, skip error handling, make enormous diffs, or confidently “fix” the wrong layer. This document is the operating manual that keeps the repo legible and the output trustworthy.
 

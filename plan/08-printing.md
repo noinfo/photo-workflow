@@ -1,6 +1,6 @@
 # 08 — Printing
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 Printing is a later phase, but the plan needs to leave room for it now: the same edits should flow to a 4x6 Selphy print or an A4 zine without re-editing.
 

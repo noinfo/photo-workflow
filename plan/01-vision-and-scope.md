@@ -1,6 +1,6 @@
 # 01 — Vision and Scope
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 ---
 
@@ -117,7 +117,7 @@ These are tie-breakers for design and engineering decisions.
 - Minimal first-run permissions/import guidance (not marketing onboarding).
 - RAW+JPEG pairing with confidence and manual fix.
 - Per-image match (one tap and batch), match strength, quality indicator.
-- Basic RAW edits: exposure, WB, highlights, shadows, whites, blacks, contrast, saturation, crop/rotate.
+- Basic RAW edits: exposure, WB, highlights, shadows, whites, blacks, contrast, saturation, crop/rotate/straighten/flip with rule-of-thirds and Fibonacci-spiral guides.
 - Non-destructive edits, autosave, undo/redo.
 - Full-resolution export (JPEG/HEIF).
 - Event share preset: longest edge, quality, watermark optional, GPS strip, share sheet.

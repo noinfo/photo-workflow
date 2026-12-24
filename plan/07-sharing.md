@@ -1,6 +1,6 @@
 # 07 — Sharing
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 Sharing is where the workflow either feels fast or falls apart. The target is simple: **select a small set, choose a preset, share, done** — with the photos looking right and the metadata behaving.
 

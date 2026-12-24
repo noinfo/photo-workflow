@@ -1,6 +1,6 @@
 # 09 — Roadmap
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 This is a personal-first build with AI agents writing most of the code. The schedule is therefore gated less by typing and more by:
 
@@ -204,7 +204,7 @@ The core loop: match a pair, adjust it, and export a full-resolution image.
   - canvas, filmstrip, before/after,
   - Light panel (exposure, contrast, highlights, shadows, whites, blacks),
   - Color panel (saturation, vibrance, temp, tint, eyedropper),
-  - Crop/rotate.
+  - Crop/rotate/straighten/flip with rule-of-thirds and Fibonacci-spiral guides.
 - Non-destructive edit stack, autosave, undo/redo.
 - Preview renderer (2048 px) and full-res export (JPEG/HEIF).
 - Basic preset support (Neutral, Match, user preset later).
@@ -217,6 +217,7 @@ The core loop: match a pair, adjust it, and export a full-resolution image.
 - Slider latency < 50 ms at preview resolution.
 - Force-quit restores edits exactly.
 - 24 MP export < 1.5 s; output color/metadata correct.
+- Crop/rotation/straighten/flip are non-destructive and export correctly; guides never bake into the image.
 - No crashes in a 1,000-pair batch.
 
 ---
@@ -438,7 +439,7 @@ For personal use, TestFlight or an unlisted app is enough. If you want friends t
 ### Epic: Edit
 
 - As a user, I can adjust exposure/tone/color and see it immediately.
-- As a user, I can crop/rotate without losing the original.
+- As a user, I can crop/rotate/straighten/flip without losing the original, with rule-of-thirds and Fibonacci-spiral guides.
 - As a user, I can undo/redo and trust autosave.
 
 ### Epic: Share
@@ -515,7 +516,7 @@ Call it **0.1 “Match”**:
 - Import from card/Photos.
 - Pair.
 - Match + strength + quality.
-- Six light controls + crop.
+- Six light controls + crop/rotate/straighten/flip + thirds/Fibonacci guides.
 - Export full-res.
 - Event share preset with watermark/resize/GPS.
 - TestFlight/Ad Hoc.

@@ -1,6 +1,6 @@
 # 06 — Editing UX
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 The interface should feel like a camera accessory: immediate, quiet, and predictable. The user should not need to understand color science to get a good result.
 
@@ -236,11 +236,13 @@ Later:
 ### 3.9 Crop panel
 
 - Aspect presets: Original, 1:1, 4:5, 3:2, 16:9, Free.
-- Rotate 90°, straighten slider (−15…+15°), flip.
-- Grid: rule of thirds, golden ratio, off.
-- "Reset crop".
-- Crop is non-destructive; the original is always recoverable.
-- When cropping, the match LUT remains valid; no re-fit.
+- Rotation: 90° steps, flip horizontal/vertical.
+- Straighten: slider (−15…+15°) with a visible horizon grid.
+- Crop handles: drag corners/edges, move the crop, reset to original.
+- Guides: off, rule of thirds, Fibonacci spiral. The spiral can be rotated/mirrored; guides are display-only and never exported.
+- "Reset crop" resets crop, rotation, straighten, and flip.
+- Crop/rotation are non-destructive; the original is always recoverable.
+- When cropping, the match LUT remains valid; no re-fit needed.
 
 ### 3.10 Share screen
 

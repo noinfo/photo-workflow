@@ -1,6 +1,6 @@
 # 13 — Glossary
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 Terms used across the plan. Keep definitions short and practical.
 
@@ -155,6 +155,10 @@ Terms used across the plan. Keep definitions short and practical.
 **Token/usage budget** — The paid or compute limit for a model. Treat it as a constraint; reserve expensive reasoning for hard tasks.
 
 **Ponytail** — The default coding-style skill for this repo: solve the whole problem with the smallest complete change, avoid speculative abstractions/options/dependencies, and prove non-trivial logic with a test/self-check. Levels: lite, full (default), ultra. It never cuts validation, error handling, security, accessibility, or hardware calibration.
+
+**Rule of thirds** — A composition guide that divides the frame into a 3×3 grid and places key elements on the lines/intersections.
+
+**Fibonacci spiral guide** — A composition overlay based on the golden-ratio spiral; used to place the subject/flow. It is display-only and can be rotated/mirrored; it is never baked into the export.
 
 ---
 

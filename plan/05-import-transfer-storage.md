@@ -1,6 +1,6 @@
 # 05 — Import, Transfer, and Storage
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 The match engine is worthless if the files cannot get onto the device reliably. This document is deliberately blunt about the Sony constraints.
 

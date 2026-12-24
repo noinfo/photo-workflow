@@ -1,6 +1,6 @@
 # 12 — Research Notes
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 These are the facts that shape the plan, with sources and confidence. "Verified" means a primary source (Sony, Apple, Canon, the project’s own docs) states it. "Secondary" means a reputable third party or community source. "To verify" means we need to test it on the actual hardware.
 

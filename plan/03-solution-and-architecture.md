@@ -1,6 +1,6 @@
 # 03 — Solution and Architecture
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 ---
 
@@ -266,7 +266,11 @@ Unique constraint on `(rawAssetID)` and `(jpegAssetID)`.
 | sharpen | REAL | |
 | noiseReduction | REAL | |
 | cropRect | TEXT (JSON) | Normalized |
-| rotation | REAL | Degrees |
+| cropAspect | TEXT | Original / 1:1 / 4:5 / 3:2 / 16:9 / free |
+| rotation | REAL | 0/90/180/270 degrees |
+| straighten | REAL | Degrees, −15…+15 |
+| flipH | BOOL | Horizontal flip |
+| flipV | BOOL | Vertical flip |
 | recipeID | TEXT | Nullable |
 | presetID | TEXT | Nullable |
 | updatedAt | DATE | |
@@ -385,7 +389,7 @@ Originals are **not** in this tree unless the project is consolidated. Consolida
 4. Tone: highlights, shadows, whites, blacks, contrast
 5. Color: saturation, vibrance, HSL (later)
 6. Local contrast/clarity (later)
-7. Crop + rotation + straighten
+7. Crop + rotation + straighten + flip
 8. Lens correction / CA / vignette (where available)
 9. Output sharpening + noise reduction (export only)
 10. Watermark (export only)

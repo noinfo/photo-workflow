@@ -1,6 +1,6 @@
 # 11 — Risks, Decisions, and Open Questions
 
-Status: Draft v0.4 · 2026-12-22
+Status: Draft v0.5 · 2026-12-22
 
 ---
 
@@ -74,6 +74,7 @@ Statuses: Proposed / Accepted / Superseded.
 | D-018 | Route agent work by difficulty/context: local Qwen4 for small tasks, Claude Code for hard reasoning/review | Proposed | Current tooling has limited usage/context; routing preserves the expensive model for hard work. | 2026-12-22 |
 | D-019 | Start single-agent; add parallel worktrees only after the loop, CI, and module boundaries are stable | Proposed | Parallelism before readiness creates conflicts and review backlog. | 2026-12-22 |
 | D-020 | Adopt the `ponytail` skill as the default coding style in `AGENTS.md` (level: full) | Accepted | Smallest complete change, no speculative extras, prove it with a test; counters agent overbuilding. | 2026-12-22 |
+| D-021 | Include crop/rotate/straighten/flip and rule-of-thirds + Fibonacci-spiral guides in the MVP editor | Accepted | The user asked for these as basic editing tools; they are composition-critical, not advanced effects. | 2026-12-22 |
 
 ### Decisions we are not making yet
 
@@ -123,7 +124,7 @@ These change the plan; defaults are in brackets.
 ### Q7. What does "basic RAW processing" include?
 
 - **Why it matters:** editor scope and schedule.
-- **Default:** MVP = exposure, WB, highlights/shadows/whites/blacks, contrast, saturation, vibrance, crop/rotate. v1.1 = lens correction, sharpening, NR.
+- **Default:** MVP = exposure, WB, highlights/shadows/whites/blacks, contrast, saturation, vibrance, crop/rotate/straighten/flip with rule-of-thirds and Fibonacci-spiral guides. v1.1 = lens correction, sharpening, NR.
 - **If you need masks/healing:** this becomes a different product; consider Lightroom/Affinity for those.
 
 ### Q8. Watermark: text, logo, or both?
