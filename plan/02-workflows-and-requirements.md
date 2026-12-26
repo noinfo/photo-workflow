@@ -1,6 +1,6 @@
 # 02 — Workflows and Requirements
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 This document turns the vision into concrete user flows and testable requirements. If a requirement is not here, it is either out of scope or a detail in another document.
 
@@ -39,12 +39,11 @@ This document turns the vision into concrete user flows and testable requirement
 
 **Goal:** from card to 15 shared photos in under 10 minutes, ideally under 5.
 
-1. Insert the SD card into the iPhone/iPad reader.
-2. Open the app. It offers "Import from card" (last card remembered).
-3. Select the shoot folder or "New since last import".
-4. The app scans, pairs RAW+JPEG by basename/capture time, hashes, and shows a review sheet:
-   - 84 pairs, 3 unpaired RAWs, 1 duplicate, 0 errors.
-5. Tap "Import". Proxies generate in the background. The grid appears immediately and fills in.
+1. Connect the camera by USB cable, or insert the card into the reader.
+2. Open the app. It shows what is connected and how many photos are new.
+3. Check the review sheet: 84 new pairs, 3 unpaired RAWs, 1 already imported, 0 errors.
+4. Tap "Import". JPEGs copy first, so the grid fills in and camera JPEGs can be shared right away.
+5. RAWs follow. Unplug when the app says every file is copied and checked.
 6. Tap "Match all" (or it runs automatically if enabled). Progress is visible; the app flags low-confidence pairs.
 7. Review the grid: filter "Needs attention" (3), fix exposure/crop on two, accept the rest.
 8. Select 15–20 photos. Tap "Share".
@@ -56,12 +55,12 @@ This document turns the vision into concrete user flows and testable requirement
 
 ### W2 — Desk edit and archive
 
-1. Import the card into a project (referenced or consolidated).
+1. Import the camera or card into a project; everything is copied.
 2. Match all; review low-confidence pairs.
 3. Edit keepers: exposure, WB, tone, crop/rotate/straighten; apply a look to a batch.
 4. Export full-resolution JPEG/HEIF to Photos/Files.
-5. Export a project bundle (edits, LUTs, thumbnails) for backup.
-6. Optionally delete the card only after verifying the import and backup.
+5. Export a project bundle including originals for backup.
+6. Format the card in the camera only after verifying the import and the backup.
 
 **Target:** 100 pairs imported in under 2 minutes; 100 matched in under 2 minutes on iPad; export 20 full-res images in under 1 minute.
 
@@ -104,27 +103,21 @@ This document turns the vision into concrete user flows and testable requirement
 
 | Source | What it gives | RAW? | Reliability | Role |
 |---|---|---|---|---|
-| SD card via Files/document picker | Exact files, folder structure, RAW+JPEG | Yes | High | Primary |
-| Photos library via PhotoKit | Managed assets, RAW+JPEG resources, iCloud | Yes (may download) | High, but iCloud-dependent | Secondary / after IEM |
-| Imaging Edge Mobile to Photos | JPEG only; RAW converted to JPEG | No | Medium | Quick JPEG share only |
-| Camera USB cable to Photos | RAW+JPEG, but slow/tethered | Yes | Medium | Fallback |
-| AirDrop/Files from Mac | Whatever is sent | Yes | High | Ad hoc |
-| FTP from camera | Reported unavailable on A6400/RX100 VII (verify) | No | n/a | Future/new body |
+| Card reader (USB-C) | Exact files, RAW+JPEG | Yes | To test | Version 1 |
+| Camera USB cable | Exact files, RAW+JPEG; slower | Yes | To test | Version 1 |
+| Folder picker in Files | Exact files, folder structure | Yes | To test | Version 1 fallback |
+| Photos library via PhotoKit | Managed assets, RAW+JPEG resources, iCloud | Yes (may download) | iCloud-dependent | v1.1 |
+| AirDrop/Files from Mac | Whatever is sent | Yes | High | v1.1 |
+| Wi-Fi "Send to Smartphone" | JPEG only; RAW converted to JPEG | No | To test | Later |
+| Wi-Fi "Send to Computer" | RAW+JPEG (reported, A6400); not on the RX100 VII A | Yes | To test | Parked |
 
 ### 3.2 Pairing rules
 
-Pair a RAW and JPEG when:
+Pair automatically only when file stem (case-insensitive), camera, and capture time (within 2 seconds) all agree. Ask in every other plausible case. Details: [05-import-transfer-storage.md](05-import-transfer-storage.md) §4.
 
-1. Same basename (case-insensitive), e.g. `DSC01234.ARW` + `DSC01234.JPG`.
-2. Same capture timestamp within 2 seconds and same camera model, if basenames differ.
-3. Same sequence number and folder, if the card was renamed.
-4. User manually pairs two assets.
-
-Confidence:
-
-- **Exact:** basename match + timestamp within 2 s + same dimensions/aspect.
-- **Probable:** timestamp within 2 s + same camera, basename differs.
+- **Exact:** all automatic conditions hold.
 - **Manual:** user-selected pair.
+- **Ambiguous:** plausible candidates; the user is asked.
 - **Unpaired:** no candidate; show a badge and a "Pair" action.
 
 Never silently pair across different capture times or cameras. A wrong pair is worse than an unpaired RAW.
@@ -180,7 +173,7 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 | LIB-03 | Filter by paired/unpaired/matched/needs attention/edited/shared | P0 | Filters compose; counts match. |
 | LIB-04 | Sort by capture time, filename, import order | P0 | Stable, locale-aware. |
 | LIB-05 | Multi-select, select all, select range | P0 | Works with 1,000 items without lag. |
-| LIB-06 | Delete from project (never delete originals) | P0 | Confirmation explains originals are untouched. |
+| LIB-06 | Remove from project (never touch the camera, card, or Photos) | P0 | Confirmation says the app's own copy is deleted, shows its size, and offers an export first. |
 | LIB-07 | Project bundle export/import | P0 | Bundle restores edits/LUTs on another device; originals optional. |
 | LIB-08 | Ratings/flags | P1 | Persist; filter. |
 | LIB-09 | Duplicate/visual similarity grouping | P2 | Does not block UI. |
@@ -189,18 +182,20 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 
 | ID | Requirement | Priority | Acceptance |
 |---|---|---|---|
-| IMP-01 | Import a folder from Files/SD | P0 | Selects a folder; scans recursively; handles 1,000 files. |
-| IMP-02 | Import from Photos with PhotoKit | P0 | Retrieves RAW and JPEG resources for a pair. |
-| IMP-03 | Pair RAW+JPEG by basename/timestamp | P0 | 99%+ correct on the golden card; manual fix for the rest. |
+| IMP-01 | Import from a camera on a USB cable or a card reader | P0 | Plug in, review, import; folder picker as fallback; handles 1,000 files. |
+| IMP-02 | Import from Photos with PhotoKit | P1 | Retrieves RAW and JPEG resources for a pair. |
+| IMP-03 | Pair RAW+JPEG by name, camera, and capture time | P0 | 99%+ exact on the golden card, zero wrong pairs; asks about the rest. |
 | IMP-04 | Show paired/unpaired/duplicate/error states | P0 | Counts match the scan; no silent skips. |
-| IMP-05 | Deduplicate by SHA-256 | P0 | Re-importing the same card does not duplicate. |
-| IMP-06 | Copy or reference originals | P0 | User choice is explicit; referenced projects show offline state if the source disappears. |
-| IMP-07 | Resume interrupted import | P0 | Reinsert card, tap resume; no duplicates/loss. |
+| IMP-05 | Detect duplicates | P0 | Quick check before copying, SHA-256 while copying; re-importing the same card adds nothing. |
+| IMP-06 | Copy all originals, JPEGs first, and verify each copy | P0 | JPEGs usable before RAWs finish; everything works with the camera and card gone. |
+| IMP-07 | Resume interrupted import | P0 | Reconnect, tap resume; no duplicates/loss. |
 | IMP-08 | Generate thumbnails/proxies in background | P0 | Grid usable before proxies finish. |
 | IMP-09 | Extract metadata (camera, lens, date, orientation, ICC, GPS) | P0 | Displayed correctly; used for pairing/filtering. |
 | IMP-10 | Never modify/delete source files | P0 | Card and Photos are read-only; verified by test. |
 | IMP-11 | Import from AirDrop/Files share sheet | P1 | Opens the app with files; same pairing. |
 | IMP-12 | Watch a folder for new files | P2 | Optional; not required. |
+| IMP-13 | Join a RAW to a JPEG imported earlier | P0 | Same project, one photo, shared marks and edits kept; the JPEG is not copied again. |
+| IMP-14 | Wireless import from Sony cameras | P2 | Uses the same review, pairing, and verification as version 1. |
 
 ### 4.3 Matching
 
@@ -310,11 +305,11 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 
 - Autosave every edit within 1 s; crash-safe journal.
 - Atomic export: write to temp, verify, then move.
-- Import journal: resume after interruption.
+- Import progress is stored per file in the database: resume after interruption.
 - No destructive operation without confirmation.
 - Originals are opened read-only; never write to the card.
 - Every error has a user-readable message and a recovery action.
-- App remains usable when the source card is removed (cached proxies + offline badge).
+- App is fully usable when the camera or card is gone.
 
 ### Compatibility
 
@@ -382,9 +377,9 @@ Given a full disk, when I export, then the app reports "Not enough space", does 
 
 Given a pair with DRO on and a flat wall, when I match, then the app reports Fair/Poor, explains low color coverage, and suggests a recipe or manual adjustment.
 
-### I. Offline referenced project
+### I. Camera and card gone
 
-Given a referenced project on an ejected card, when I open it, then thumbnails/proxies still show, the app marks originals offline, and editing is disabled with a "Reconnect card" action.
+Given a completed import and a disconnected camera or card, when I open the project, then matching, editing, and full-size export all work.
 
 ### J. Accessibility
 

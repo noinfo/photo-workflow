@@ -1,396 +1,320 @@
 # 05 — Import, Transfer, and Storage
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
-The match engine is worthless if the files cannot get onto the device reliably. This document is deliberately blunt about the Sony constraints.
+The match engine is worthless if the files cannot get onto the device reliably. This document says how photos get off the camera, how they are paired and stored, and what still has to be tested on real hardware.
 
-**Your devices:** iPhone 16 Pro and iPad Pro 12.9" (M1), both USB-C; the iPad's Thunderbolt/USB 4 port is the faster ingest path. Lightning is only relevant if the App Store release adds older-device support.
+**Your devices:** iPhone 16 Pro and iPad Pro 12.9" (M1), both USB-C. **Your cameras:** RX100 VII A (most used, so plan and test for it first), A6400, occasionally A6000.
 
 ---
 
-## 1. The Sony reality
+## 1. Decisions
 
-### 1.1 Your bodies
+| Topic | Decision | Log |
+|---|---|---|
+| What an import does | Copies everything to the device, JPEGs first, then RAWs. No "leave it on the card" mode. | D-022 |
+| Sources in version 1 | Camera on a USB cable, or a card reader. | D-023 |
+| Wireless | Later, but the design leaves room for it now. | D-023 |
+| Wi-Fi first, RAWs on plug-in | JPEGs sent over Wi-Fi are joined by their RAWs at the next cable or card import. | D-028 |
+| Automatic pairing | Only when name, camera, and capture time all agree. Otherwise ask. | D-024 |
+| Duplicates and resume | Quick check before copying, full check while copying; progress lives only in the database. | D-025 |
+| Import from Apple Photos | Moves to v1.1. | D-026 |
+| Reference camera | RX100 VII A. Wireless RAW is parked because it does not offer it. | D-027 |
 
-| Camera | Sony app | RAW transfer to phone? | Notes |
+**Why copy.** iOS may not let the app reopen a card after it is unplugged: a developer reported exactly this for an external drive, and Apple's engineer knew no better approach ([forum thread](https://developer.apple.com/forums/thread/750286)). Formatting the card would also leave edits without their RAWs. A camera on a cable or over Wi-Fi may offer no lasting file location to point back to at all.
+
+---
+
+## 2. Sources
+
+| Source | Formats | Role | Status |
 |---|---|---|---|
-| A6400 / A6400A | Imaging Edge Mobile | **No** — RAW is converted to JPEG when sent | Creators' App not on Sony's compatibility list for this body. |
-| RX100 VII / VII A | Imaging Edge Mobile | **No** — RAW is converted to JPEG when sent | Same. |
-| A6000 | Imaging Edge Mobile | **No** — JPEG only | No Picture Profile; Creative Style only. |
+| Card reader (USB-C) | RAW+JPEG | Version 1 | Test on device |
+| Camera on USB-C to micro-USB cable | RAW+JPEG | Version 1 | Test on device |
+| Folder picker (card, SSD, any folder in Files) | RAW+JPEG | Version 1 fallback | Test on device |
+| Apple Photos | RAW+JPEG as one asset | v1.1 | See §9 |
+| AirDrop / Files share sheet | Any | v1.1 (IMP-11) | — |
+| Wi-Fi, "Send to Smartphone" | JPEG only | Later | See §8 |
+| Wi-Fi, "Send to Computer" | RAW+JPEG (reported) | Parked; not on the RX100 VII A | See §8 |
 
-Sony's Imaging Edge Mobile help guides state plainly: "RAW images are converted to JPEG format when they are sent" and "When RAW & JPEG is selected, only the JPEG image will be sent." That is the constraint the product must design around.
+### 2.1 Plug in and import
 
-Sony's newer Creators' App does support RAW on newer bodies, but the A6400 and RX100 VII are not on that list. Do not build a workflow that assumes Creators' App will work with these cameras.
+The goal is: plug in, see the new photos, tap Import. No folder picking.
 
-### 1.2 No FTP on these bodies
+- **First choice:** Apple's `ImageCaptureCore` (`ICDeviceBrowser`, iOS 13+), which finds connected cameras and can report plug and unplug events. It could cover both the cable and the reader with one code path.
+- **Known doubt:** a developer got an [empty file list from a Sony A7R IV](https://developer.apple.com/forums/thread/763676) on iPhone and Mac, while other apps could read the same camera. The camera's USB mode may matter. This is the first thing the ingest spike must settle.
+- **Fallback:** the system folder picker. The user picks the card once per import. Remembering the card is a convenience, never a requirement.
 
-Public compatibility lists and the camera specs indicate the A6400 and RX100 VII do not have built-in stills FTP. Some Sony bodies (A7 IV, A7S III, A1, etc.) do; these do not. Verify on your firmware, but do not make FTP a dependency.
+The A6400 and RX100 VII A have four USB modes: Auto, Mass Storage, MTP, and PC Remote ([A6400](https://helpguide.sony.net/ilc/1810/v1/en/contents/TP0002241316.html), [RX100 VII A](https://helpguide.sony.net/dsc/2410/v1/en/contents/0601_usb_connection.html)). Sony asks for "Ctrl w/ Smartphone" to be Off first, and uses [Mass Storage](https://helpguide.sony.net/dsc/2410/v1/en/contents/0903_connection_pc.html) in its RX100 VII A instructions for computers, so start testing there.
 
-### 1.3 What this means
+The RX100 VII A has a [micro-USB port with USB 2.0](https://helpguide.sony.net/dsc/2410/v1/en/contents/1008_specifications_CX64210.html), and by default [draws power from the device it is plugged into](https://helpguide.sony.net/dsc/2410/v1/en/contents/0601B_usb_power_supply.html). That spares the camera battery but uses the phone's. If iOS refuses the connection, try USB Power Supply Off.
 
-**Wireless RAW ingest is not available through Sony's apps for your current cameras.** The reliable RAW path is:
+### 2.2 Expected copy time
 
-1. Remove the SD card.
-2. Insert it into a USB-C SD reader.
-3. Import via Files (direct to the app) or Photos (then PhotoKit).
-4. Pair RAW+JPEG in the app.
-5. Match.
+Estimates, not measurements. Assumes 33 MB per pair, about 100 MB/s from a reader and 35 MB/s over the cable.
 
-Wireless JPEG via Imaging Edge Mobile remains useful for immediate sharing when you do not need the RAW yet. It is a complement, not the RAW path.
+| Shoot | Reader: JPEGs / everything | Cable: JPEGs / everything |
+|---|---|---|
+| 100 pairs | 8 s / 35 s | 25 s / 1.5 min |
+| 300 pairs | 25 s / 1.5–2 min | 70 s / 4–5 min |
+| 1,000 pairs | 80 s / 5–6 min | 4 min / 16 min |
 
-If wireless RAW becomes a hard requirement, the realistic options are:
+JPEGs first is what makes the cable usable at an event.
 
-- a newer Sony body supported by Creators' App with RAW transfer,
-- a body with built-in FTP,
-- a custom tethering solution (desktop SDK; not a small mobile feature),
-- a Wi-Fi SD card (slow, fragile, not recommended).
+### 2.3 One contract for every source
 
----
+A source does two things:
 
-## 2. Transfer options
+1. **List** its files: name, folder, size, capture time, camera, type.
+2. **Fetch** one file to a temporary location on the device.
 
-| Method | Formats | Speed | Reliability | Complexity | Role |
-|---|---|---|---|---|---|
-| USB-C SD reader → Files → app | RAW+JPEG, exact files | High (UHS-II reader) | High | Low | **Primary** |
-| USB-C SD reader → Photos → app | RAW+JPEG as one asset | High | High; iCloud may defer RAW | Low | Secondary/alternative |
-| Camera USB cable → Photos | RAW+JPEG | Medium/slow | Medium; tether/power | Low | Fallback |
-| Imaging Edge Mobile → Photos | JPEG only | Slow per image | Medium | Low | Quick JPEG share |
-| AirDrop/Files from Mac | Any | High | High | Low | Ad hoc/desktop-assisted |
-| External SSD (iPad) → Files | Any | High | High | Low | Archive/consolidated projects |
-| FTP from camera | n/a on these bodies | — | — | High | Future/new body |
-| Cloud drive sync | Any | Network-dependent | Medium | Medium | Not a primary ingest |
-
-### 2.1 Recommended: SD reader → Files → app
-
-Why:
-
-- The app sees the exact DCIM folder structure and filenames, so pairing is deterministic.
-- It can copy or reference the files, hash them, and resume.
-- It does not depend on Photos’ asset model, iCloud, or Sony’s app.
-- It is fast: a UHS-II reader on USB-C can move a 16 GB card in a couple of minutes, often less.
-
-Caveats:
-
-- Your devices are USB-C; a Lightning adapter is only needed if you later support older iPhones/iPads.
-- Some USB-C hubs/readers draw too much power or unmount under load; test.
-- Files may show the card as read-only; that is correct. The app never writes to it.
-
-### 2.2 Photos-first
-
-Why:
-
-- Photos is the system library; imports are managed, backed up (if iCloud Photos is on), and available to other apps.
-- PhotoKit exposes the RAW as an alternate resource for a RAW+JPEG asset.
-- The app can import from Photos without asking the user to manage folders.
-
-Caveats:
-
-- Photos shows the JPEG by default; the RAW is behind it. The app must explicitly fetch `PHAssetResource` and choose the RAW resource.
-- With "Optimize iPhone Storage", the RAW may not be local; `PHAssetResourceManager` will download it, which can be slow and network-dependent.
-- Photos may split some pairs into separate assets depending on how they were imported; the app must handle that.
-- Importing the same card twice can create duplicates; hash-based dedupe helps, but Photos’ own duplicate handling is separate.
-
-### 2.3 Imaging Edge Mobile (JPEG only)
-
-Use it when:
-
-- you want to send a few JPEGs immediately and do not need RAW,
-- the card reader is not available,
-- the camera is already connected.
-
-Do not use it when:
-
-- you need the RAW,
-- you need exact filenames for pairing,
-- you are importing a large batch (slow, battery-heavy).
-
-If you use it, import the JPEGs into Photos, then later import the card’s RAW+JPEG into the app. The app should dedupe by capture time/hash and offer "RAW only" for the card import to avoid duplicate JPEGs.
-
-### 2.4 Camera cable
-
-The A6400/RX100 VII can be connected via USB and imported through Photos (mass storage/PTP). It works, but it is slower, drains the camera, and is awkward on a tripod/event. Keep it as a fallback.
+Everything after that (duplicates, pairing, verification, storage, previews) is shared. Version 1 already needs two sources (connected device and folder), so this is not speculative; wireless becomes a third source later. No source may leak its own concepts, such as folder paths or bookmarks, into the rest of the app.
 
 ---
 
-## 3. Import UX
+## 3. Import flow
 
-### 3.1 Entry points
+### 3.1 Scan
 
-- **Import from Card**: opens a document picker at the last card/folder; remembers the bookmark.
-- **Import from Photos**: opens a PhotoKit picker filtered to RAW/JPEG; supports a date range/album.
-- **Import Files**: AirDrop/Files share sheet; files arrive in the app’s inbox.
-- **Resume**: if an import batch is incomplete, the project shows a resume banner.
+- Look only at photos (`.ARW`, `.JPG`, case-insensitive). Count videos and other files, and say they were ignored.
+- Read only names, sizes, and photo headers. Do not read whole files before the review sheet: hashing 300 pairs in full would take about 100 seconds from a reader.
+- Mark a file as already imported when camera, name, size, and capture time match a photo in **any** project. The default selection is what is new.
 
-### 3.2 Scan and review sheet
-
-Before copying anything, show:
+### 3.2 Review sheet
 
 ```
-Found on card
-─────────────
-84 RAW+JPEG pairs
-3 RAW only
-1 JPEG only
-2 duplicates (already in this project)
-0 unreadable files
+84 new pairs · 3 RAW only · 1 JPEG only
+212 already imported · 6 videos ignored
 
-Destination: New project “Harbor walk”  [Change]
-Storage: Reference originals (fast)  /  Copy into project (safer)
-[Cancel]  [Import 90 items]
+Add to: New project “Harbor walk”  [Change]
+Needs 2.9 GB · 41 GB free
+[Show details]             [Import]
 ```
 
-The user can expand a list of unpaired/duplicate/error items before committing. No silent skips.
+- Details list every unpaired, uncertain, duplicate, or unreadable file. No silent skips.
+- There is no storage choice to make.
+- If RAWs belong to JPEGs already in a project, suggest that project.
+- If space is short, say so here and let the user select fewer photos. Keep a safety margin: warn when the import would use more than 90% of free space.
 
-### 3.3 Import progress
+### 3.3 Copy
 
-Phases:
+1. JPEGs, newest first. The grid opens as soon as the first ones land; browsing and sharing camera JPEGs work immediately.
+2. RAWs, newest first. A pair can be matched as soon as its RAW has landed. RAW-only photos show a placeholder until then.
+3. Previews are built in the background and never hold up copying.
 
-1. **Scanning** — enumerate, read metadata, pair, hash.
-2. **Copying** — only if consolidating; otherwise reference.
-3. **Indexing** — write DB records.
-4. **Thumbnails** — fast embedded previews first.
-5. **Proxies** — 2048 px, background, can continue after the grid is usable.
-6. **Done** — summary with counts and any failures.
+For each file: copy to a temporary file while hashing (SHA-256), flush it, read it back and compare the hash, move it into place, then record it in one database transaction.
 
-Progress shows `processed / total`, current filename, phase, and a cancel button. Cancel leaves a resumable batch.
+Progress shows two honest stages: "Photos ready to view 85/85" and "RAWs 31/87 · keep the camera connected".
 
-### 3.4 Post-import
+### 3.4 Finish
 
-- If "Auto-match on import" is on, queue a match batch after indexing; show a non-blocking progress pill.
-- If the project is referenced and the card is removed, show an offline badge and keep proxies usable.
-- Offer "Eject card" guidance only after all writes/reads are complete; the OS handles unmount.
+- Say "All 172 files are copied and checked. You can unplug." only when every selected file is verified. If anything failed, name the files instead.
+- Never suggest that the card can be formatted just because the import finished. One copy on one device is not a backup. Suggest exporting a project bundle with originals first, and formatting in the camera.
+- If "Auto-match on import" is on, match each pair once both files are there.
 
 ---
 
 ## 4. Pairing
 
-### 4.1 Filename rules
+A wrong pair is worse than an unpaired RAW.
 
-Sony typically writes:
+**Pair automatically** only when all of these hold:
 
-- `DSC01234.ARW` + `DSC01234.JPG`
-- `_DSC1234.ARW` + `_DSC1234.JPG`
-- Sometimes `.JPG` vs `.jpg`; compare case-insensitively.
+- same file stem, case-insensitive (`DSC01234.ARW` + `DSC01234.JPG`, or `_DSC1234`),
+- same camera model (and serial, if both files have one),
+- capture times within 2 seconds,
+- same folder, when both came from the same card.
 
-The extension is not the only signal; some cards/software rename. Use multiple signals.
+**Ask** in every other plausible case: the names differ but the times are within 2 seconds, there are several candidates, or metadata is missing. In a burst, several frames share the same 2 seconds, so time alone is never enough.
 
-### 4.2 Pairing algorithm
+**Never** pair across camera models or capture times. File numbers restart after 9999, so the same name in another folder can be a different photo.
 
-For each RAW:
+| Confidence | Meaning |
+|---|---|
+| `exact` | All automatic conditions hold |
+| `manual` | Chosen by the user; a re-import never overwrites it |
+| `ambiguous` | Plausible candidates; the user is asked |
+| `unpaired` | No candidate |
 
-1. **Exact basename**: same stem, case-insensitive, same folder. Confidence 1.0.
-2. **Adjacent folder**: same stem, parent folder differs by one level (e.g., `100MSDCF` vs `101MSDCF`). Confidence 0.95.
-3. **Capture time**: same camera model, capture timestamps within 2 seconds, dimensions/aspect match. Confidence 0.8.
-4. **Sequence + time**: same camera, sequence number ±1, time within 10 seconds. Confidence 0.6.
-5. **Manual**: user selects.
+**Late partners.** Pairing also runs against photos already imported. A JPEG that arrived earlier (over Wi-Fi, or from an interrupted import) is joined by its RAW later, in the same project, without creating a second photo.
 
-Never pair across different camera models or capture dates. If multiple candidates remain, mark "ambiguous" and ask.
-
-### 4.3 Pair review
-
-- Paired tiles show a small RAW/JPEG link badge.
-- Unpaired tiles show a one-sided badge and a "Pair" action.
-- Ambiguous pairs show a "Choose JPEG" sheet with thumbnails and timestamps.
-- A "Pairing report" lists exact/probable/manual/unpaired counts.
-
-### 4.4 Manual pair/unpair
-
-- Select a RAW, tap "Pair with JPEG", pick from candidates or the project.
-- Unpair keeps both assets but marks them unpaired.
-- Manual pairs persist; a re-import does not overwrite them.
+Paired tiles show a small RAW/JPEG badge, unpaired tiles a one-sided badge with a "Pair" action, and ambiguous ones a "Choose JPEG" sheet with thumbnails and times. Different crops do not prevent pairing; they are handled when matching.
 
 ---
 
-## 5. Storage strategy
+## 5. Duplicates, interruption, and resume
 
-### 5.1 Referenced vs consolidated
+- **Duplicates:** the quick check in §3.1 decides what is offered. The full hash, taken while copying, is the final word: if it matches an existing photo, the new copy is discarded and reported.
+- **One record of progress:** every file in an import has a row in the database: `pending`, `copied`, `skipped`, or `failed`. There is no separate journal file that could disagree with it.
+- **`copied` means verified and recorded.** The photo record and the file's state are saved in the same transaction, after the file is in place.
+- **On relaunch:** delete temporary files, and copy again anything not marked `copied`. Never delete a verified photo.
+- **On reconnect:** scan again and continue with files whose camera, name, size, and capture time match the pending rows. If the picker is in use, the user picks the card again.
 
-| Mode | What happens | Pros | Cons | Use when |
+```
+scanning → review → copying JPEGs → copying RAWs → complete
+                        ↕                ↕
+                    paused (unplugged, cancelled, no space, app closed)
+```
+
+A bad file is marked `failed` and the import carries on.
+
+**In the background:** use `BGContinuedProcessingTask` ([iOS 26](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtask)). It is meant for work the user starts and shows progress in a Live Activity. The system can still stop it, and developers have [reported stops while the device is locked](https://developer.apple.com/forums/thread/796138). Resume is therefore the guarantee; background copying is a bonus. Ask the user to keep the app open for long imports.
+
+---
+
+## 6. Storage
+
+Assume a 24 MP ARW ≈ 25 MB and a JPEG ≈ 8 MB.
+
+| Shoot | Pairs | Originals | Previews, thumbnails, LUTs | Total |
 |---|---|---|---|---|
-| **Referenced** | App stores a bookmark/path and proxies; originals stay on card/SSD/Photos | Fast, no duplication, low app storage | Card must be reconnected for full-res export; stale bookmark risk | Quick event work; card stays with you |
-| **Consolidated** | App copies originals into the project container | Self-contained; reliable; works offline | Uses 2× storage during copy; slower; backup burden | Important shoots; travel; archive |
-| **Photos-managed** | Originals stay in Photos; app references PhotoKit assets | System backup; available to other apps | iCloud download; Photos edits/deletes can orphan | You already use Photos as the library |
+| Walk | 50 | 1.65 GB | 0.1 GB | ~1.8 GB |
+| Event | 300 | 9.9 GB | 0.6 GB | ~10.5 GB |
+| Big event | 1,000 | 33 GB | 2.1 GB | ~35 GB |
+| Trip | 2,000 | 66 GB | 4.1 GB | ~70 GB |
 
-Default: **referenced** for speed, with a prominent "Consolidate project" action and a warning before deleting the card. For a paid event or a trip, recommend consolidated.
+- Originals live in `Projects/<projectID>/Originals/` and are treated as read-only by the app.
+- **The app's copy may be the only copy** once the card is formatted. Removing a photo or project deletes that copy, so the confirmation must say so in plain words, with the size and an offer to export first. Deleting the app deletes everything in it.
+- Previews can be rebuilt; drop the least recently used when space is low. Never drop originals, edits, or recipe LUTs automatically.
+- The storage screen shows usage per project, so finished shoots can be exported and removed.
+- Copying straight to an external SSD is a later option.
 
-### 5.2 Storage math
-
-Assume a 24 MP ARW ≈ 25 MB and a JPEG ≈ 8 MB. A pair ≈ 33 MB.
-
-| Shoot | Pairs | Originals | Proxies (2 MB) | Thumbnails | LUTs (17³) | Total app storage (referenced) |
-|---|---|---|---|---|---|---|
-| Walk | 50 | 1.65 GB | 100 MB | 2 MB | 1.5 MB | ~105 MB |
-| Event | 300 | 9.9 GB | 600 MB | 12 MB | 9 MB | ~620 MB |
-| Big event | 1,000 | 33 GB | 2 GB | 40 MB | 29 MB | ~2.1 GB |
-| Trip | 2,000 | 66 GB | 4 GB | 80 MB | 58 MB | ~4.1 GB |
-
-Consolidated adds the originals (1.65–66 GB). Plan free space before import; show a warning if the projected usage exceeds 90% of free space. A 128 GB iPad with a nearly full photo library should reference originals and consolidate only keepers, not a whole event.
-
-### 5.3 Cache management
-
-- Thumbnails are cheap; keep them.
-- Proxies are regenerable; evict least-recently-used when storage is low.
-- Per-image LUTs are small; keep them (they are edits).
-- Exports are in the Outbox until shared/cleared; offer "Clear shared exports".
-- Never evict edits or recipe LUTs without a backup.
-
-### 5.4 External SSD (iPad)
-
-- Use the Files document picker to select a folder on the SSD.
-- Referenced mode works if the SSD stays connected; consolidated mode copies onto the SSD if the app supports a project root there (later).
-- For travel, a small USB-C SSD is a good home for consolidated projects and exports.
-- Eject safely; the app should detect disappearance and switch to offline mode.
-
-### 5.5 iCloud Photos
-
-- `PHAssetResourceManager.requestData` can download the original; show progress and allow cancel.
-- If the network is unavailable, keep the proxy and mark "RAW unavailable offline".
-- Do not assume the RAW is local just because the asset is in the library.
-- Offer "Download originals for this project" as an explicit action with a size estimate.
-
-### 5.6 Deleting the card
-
-The app never deletes card files. After a successful import and (optionally) a verified backup/export:
-
-- show a checklist: imported count, verified proxies, project bundle exported,
-- advise formatting the card in the camera, not the computer,
-- never auto-format.
+**Open:** whether originals should be part of the device's iCloud backup. Including them is safer but can use a lot of iCloud storage.
 
 ---
 
-## 6. Metadata
+## 7. Metadata and errors
 
-Extract and store:
+Store capture time and time zone offset, camera make/model/serial, lens, focal length, aperture, shutter, ISO, orientation, dimensions, color profile, GPS, and copyright. Use Picture Profile or Creative Style hints only if they happen to be there. The match itself relies on JPEG pixels, not metadata.
 
-- capture date/time + timezone offset,
-- camera make/model/serial (if available),
-- lens, focal length, aperture, shutter, ISO,
-- orientation,
-- dimensions,
-- color space/ICC,
-- GPS (optional; stripped on share by default),
-- copyright/artist/credit (if present),
-- Picture Profile/Creative Style hints if the maker notes expose them (best-effort; do not depend on it).
-
-Use metadata for:
-
-- pairing (camera + time),
-- sorting/filtering,
-- share metadata policy,
-- display (camera/lens/ISO in the info panel),
-- recipe hints (if a future version reads Sony maker notes).
-
-Do not rely on metadata for the match itself; the JPEG pixels are the reference.
-
----
-
-## 7. Import state machine
-
-```
-idle
-  → scanning
-      → review (user confirms)
-          → importing
-              → indexing
-                  → thumbnails
-                      → proxies (background)
-                          → complete
-  → paused (card removed / user cancel / error)
-      → resume → importing
-  → failed (unrecoverable; report + retry)
-```
-
-Rules:
-
-- A batch is identified by a UUID and a journal file.
-- Each file gets a state: `pending`, `copied`, `indexed`, `proxyDone`, `failed`, `skipped`.
-- The journal is append-only and fsynced at phase boundaries.
-- On relaunch, incomplete batches are offered for resume; never auto-delete partial work.
-- A file is only marked `indexed` after the DB transaction commits.
-- Duplicate hashes are detected before copy; the user chooses skip/keep both.
-
----
-
-## 8. Error handling
-
-| Error | Message | Action |
+| Problem | Message | Next step |
 |---|---|---|
-| Card unreadable | "Can’t read this card. Try another reader or cable." | Retry, choose another source. |
-| Permission denied | "Files access is needed to read the card." | Open Settings. |
-| Not enough space | "This import needs 9.9 GB; 3.2 GB free." | Switch to referenced, free space, or select fewer. |
-| File corrupt | "DSC01234.ARW is unreadable." | Skip; keep original; report. |
-| Duplicate | "Already imported as DSC01234." | Skip / keep both. |
-| Card removed | "Import paused — reconnect the card to resume." | Resume. |
-| iCloud offline | "RAW is in iCloud and can’t be downloaded now." | Continue with proxy; retry later. |
-| Database error | "Couldn’t save the import. Your files are safe." | Retry; export diagnostics. |
-
-Every error keeps the originals intact and offers a next step.
+| Nothing found on the camera | "Connected, but no photos found. Check the camera's USB setting." | Show the setting; offer the folder picker. |
+| Unplugged | "Import paused. Reconnect to continue. 84 photos are already here." | Resume. |
+| Not enough space | "This import needs 9.9 GB; 3.2 GB is free." | Select fewer or free up space. |
+| Unreadable file | "DSC01234.ARW could not be read. It is still on the card." | Continue; retry later. |
+| Copy does not match | "DSC01234.ARW did not copy correctly." | Retry once automatically, then report. |
+| Permission denied | "Pocket Darkroom needs access to the connected camera." | Open Settings. |
+| Database error | "Couldn't save the import. Your card is unchanged." | Retry; export diagnostics. |
 
 ---
 
-## 9. What about wireless, really?
+## 8. Wireless import (later)
 
-### 9.1 Imaging Edge Mobile
+Sony has two different Wi-Fi modes. Earlier versions of this plan only considered the first.
 
-- Works for JPEG.
-- Can transfer original-size JPEGs (slow) or 2 MP (fast).
-- RAW is converted; RAW+JPEG sends JPEG only.
-- Good for a quick social share, not for the RAW workflow.
+| | Send to Smartphone | Send to Computer |
+|---|---|---|
+| Used by | Imaging Edge Mobile | Sony's desktop software |
+| Delivers | JPEG only; RAW is converted | RAW+JPEG, per third-party apps |
+| Connection | Phone joins the camera's own Wi-Fi | Both on the same Wi-Fi or a phone hotspot |
+| Protocol | SOAP over HTTP, `192.168.122.1:64321` | PTP/IP, TCP port 15740 |
+| First-time setup | Join the camera's Wi-Fi | One-time pairing over USB |
+| **RX100 VII A** | In the menu; third parties report the RX100 VII working | **Not in the menu** |
+| A6400 | Reported working | Reported working |
+| A6400A | In the menu | **Not in the menu** |
+| A6000 | Reported working | Untested |
 
-### 9.2 Creators' App
+Sources are in [12-research-notes.md](12-research-notes.md) §1.6. Nothing here has been tested on your cameras.
 
-- Supports RAW on newer bodies.
-- Not compatible with the A6400/RX100 VII per Sony's list.
-- If you upgrade a body later, the app could add a "Sony Creators' App import" path via Photos; it is still Photos-mediated, not a direct API.
+**Decision:** wireless means Send to Smartphone. It covers all three cameras and serves the event case: JPEGs now, RAWs by cable later. Send to Computer is parked, because the most used camera does not have it (D-027).
 
-### 9.3 FTP
+**On the RX100 VII A:** Wi-Fi is [2.4 GHz only](https://helpguide.sony.net/dsc/2410/v1/en/contents/1008_specifications_CX64210.html), so expect it to suit a handful of photos, not a whole shoot. Photos can be [picked on the camera or on the phone](https://helpguide.sony.net/dsc/2410/v1/en/contents/0703B_transfer_smartphone.html). The connection details are shown as a QR code on the camera, which the app could scan.
 
-- Not available on these bodies.
-- On a future body, an in-app FTP server could receive RAW+JPEG as you shoot. This is a compelling pro feature but a large reliability/security project. Keep it on the "later/new body" list.
+**What it needs on iOS**
 
-### 9.4 Wi-Fi SD cards
+- Send to Smartphone: permission to join the camera's Wi-Fi and to use the local network. The camera's address is fixed, so no network search is needed.
+- Send to Computer (parked): the camera is found with a network broadcast that needs [Apple's approval](https://developer.apple.com/forums/thread/838025), and pairing uses Sony-specific USB commands that are proven on Mac but not on iOS.
 
-- Not recommended: slow, flaky, battery-heavy, often JPEG-only or app-specific.
-- A USB-C reader is faster and more reliable.
+**How it should feel (D-028)**
 
-### 9.5 The honest recommendation
+1. At the event, you send a few JPEGs from the camera over Wi-Fi. They land in a project and can be shared right away. Each shows "RAW missing".
+2. Later you plug in the camera or card. The app recognizes those photos and says: "12 RAWs for photos you already have · 72 new pairs".
+3. The RAWs join their JPEGs in the same project. Nothing appears twice, and shared marks and ratings stay.
+4. The rest of the shoot is offered for the same project in the same import.
 
-For events:
+Photos are recognized by camera, name, and capture time (§4), so this also works if the card is read on its own.
 
-1. Use the SD reader for the RAW+JPEG import. It is the fastest reliable path.
-2. Use Imaging Edge Mobile only if you need to send a JPEG before you can get to the card.
-3. Keep the card until the project is imported and backed up.
+**What version 1 must do so this stays cheap**
 
-For travel:
+- Keep the source contract in §2.3, with size and capture time allowed to be missing until a file is fetched.
+- Keep late pairing in §4.
+- Always request original-size JPEGs. If only a reduced one arrived, the full-size file replaces it later.
 
-1. iPad + USB-C reader + a small SSD.
-2. Import referenced to the iPad, consolidate keepers to the SSD.
-3. Export a project bundle as a backup.
+**Licences:** [SonyWirelessTransfer](https://github.com/mathewvarghesemanu/SonyWirelessTransfer) is Swift and MIT-licensed, so it can be ported with attribution, but it only covers Send to Computer. ImagingEdge4Linux, almasony_transfer, and camera-wifi-transfer are GPL-3.0: do not copy their code into the app.
 
----
-
-## 10. Acceptance tests for ingest
-
-1. **Pairing:** 100 pairs from an A6400 card and 100 from an RX100 VII card pair at ≥ 99% exact/probable; the rest are manually fixable.
-2. **Duplicates:** importing the same card twice produces zero duplicate assets.
-3. **Resume:** ejecting at 40% and resuming imports exactly once.
-4. **Photos:** a RAW+JPEG asset exposes both resources; the app fetches the RAW, not the JPEG.
-5. **iCloud:** an optimized asset downloads on demand; offline shows a clear state.
-6. **Storage:** a 1,000-pair referenced import uses < 2.5 GB of app storage.
-7. **No writes:** the card’s modification times/checksums are unchanged after import.
-8. **Offline:** a referenced project with the card removed still shows proxies and explains what is unavailable.
-9. **Corrupt file:** one bad ARW does not abort the batch; it is reported and skipped.
-10. **Low space:** the import refuses to start or pauses safely; no partial database records.
+**Not planned:** FTP (reported unavailable on these cameras), Wi-Fi SD cards, and Creators' App (does not support these cameras).
 
 ---
 
-## 11. Open items to verify on your hardware
+## 9. Import from Apple Photos (v1.1)
 
-- Exact A6400/RX100 VII firmware menus for FTP (expect none).
-- Whether your card reader mounts reliably on the iPhone and iPad under load.
-- Whether Photos imports your RAW+JPEG pairs as one asset or two on your iOS version.
-- How long an iCloud RAW download takes for a typical 300-photo event.
-- Whether the camera USB cable import is fast enough to be a real fallback.
-- Whether an external SSD can stay powered by the iPad during a long import.
+- Photos usually keeps a RAW+JPEG pair as one asset: JPEG as `.photo`, RAW as `.alternatePhoto`. The app must fetch the RAW explicitly.
+- With "Optimize iPhone Storage" the RAW may only be in iCloud. Show the download size and progress, and allow cancel.
+- Some import paths split pairs into two assets; the pairing rules in §4 apply.
+- Photos is another source under §2.3: files are copied into the project like any other.
 
-Record the answers in [12-research-notes.md](12-research-notes.md) and update the ingest priorities.
+---
+
+## 10. Acceptance tests
+
+1. **Pairing:** 100 pairs each from the RX100 VII A and A6400 are at least 99% `exact`, with zero wrong pairs.
+2. **Burst:** a 30-frame burst pairs correctly. With the JPEGs renamed, the app asks instead of guessing.
+3. **Repeated numbers:** two photos with the same name in different folders are never mixed up.
+4. **Duplicates:** importing the same card twice adds nothing, also when the first import went to another project.
+5. **Resume:** unplug at 40%, reconnect, resume: every file is there exactly once. Repeat with the app killed.
+6. **JPEGs first:** with 300 pairs, browsing and sharing a camera JPEG works before the first RAW has finished.
+7. **Verification:** a deliberately damaged copy is detected and never reported as imported.
+8. **Independence:** after the import, everything works with the camera and card gone, including matching and full-size export.
+9. **Late RAW:** a JPEG imported alone is joined by its RAW in a later import: same project, one photo, shared marks kept, and the JPEG is not copied again.
+10. **No writes:** the card's files and modification times are unchanged.
+11. **Bad file:** one corrupt ARW is reported and does not stop the import.
+12. **Low space:** the import refuses to start or pauses safely; no half-recorded photos.
+13. **Removal:** removing a project warns that the app's copies are deleted.
+14. **Same behavior:** tests 1, 4, 5, and 10 pass for the cable and the reader.
+
+---
+
+## 11. Hardware test list
+
+Start with the RX100 VII A. Use a card with about 20 RAW+JPEG pairs, one RAW-only photo, a burst, and a video. Record results in [12-research-notes.md](12-research-notes.md).
+
+**Status (2026-12-26):** no test has been run yet. The cable test below comes first.
+
+### First: the RX100 VII A cable test
+
+Shows whether the cable route works at all. Needs the camera, its micro-USB cable to USB-C, the iPad, and a few RAW+JPEG photos on the card.
+
+1. On the camera, set Network → Ctrl w/ Smartphone to Off, and Setup → USB Connection to Mass Storage.
+2. Connect the camera to the iPad and turn it on.
+3. Open Files: does the camera appear, and are the ARW files in its DCIM folder?
+4. Open Photos: does an import view appear, and does it show the RAW+JPEG photos?
+5. Unplug, set USB Connection to MTP, and repeat steps 2 to 4.
+
+| USB mode | In Files? | In Photos? | ARW files there? | Notes |
+|---|---|---|---|---|
+| Mass Storage | | | | |
+| MTP | | | | |
+
+### All tests without any code
+
+| # | Test | What to note |
+|---|---|---|
+| 1 | Cable test above, USB mode Mass Storage | Does it appear in Files? In the import view of Photos? Are the ARW files there? |
+| 2 | Same with USB mode MTP | Same |
+| 3 | Repeat 1 and 2 on the iPhone, with USB Power Supply On and Off | Same; any warning about power? |
+| 4 | Put the card in the reader, on the iPad and the iPhone | Does it appear in Files? Are the ARW files in DCIM? |
+| 5 | Repeat 1 and 2 with the A6400, and the A6000 if at hand | Same, per camera |
+| 6 | Send 5 photos from the RX100 VII A with Imaging Edge Mobile, image size Original | How long does it take, and how many steps? This is the bar for wireless later |
+| 7 | Copy the DCIM folder in Files, by reader and by cable | Time and size, any disconnects |
+| 8 | Leave the camera connected for 10 minutes | Does it go to sleep, disconnect, or run low on battery? |
+
+### With a small test app
+
+| # | Test | What it decides |
+|---|---|---|
+| 9 | List and fetch files through `ImageCaptureCore`: reader, then cable in each USB mode, both devices | Whether plug-in import works without the folder picker |
+| 10 | Check that fetched ARW files are byte-identical to the card | Whether that route is safe for originals |
+| 11 | Unplug during a copy, then reconnect | Which error arrives and how to resume |
+| 12 | Pick the card, unplug it, reopen it from a saved bookmark | Whether resume needs a new pick |
+| 13 | Lock the device and switch apps during a long copy | How far background copying can be trusted |

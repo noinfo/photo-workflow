@@ -1,6 +1,6 @@
 # 07 — Sharing
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 Sharing is where the workflow either feels fast or falls apart. The target is simple: **select a small set, choose a preset, share, done** — with the photos looking right and the metadata behaving.
 
@@ -225,7 +225,7 @@ Share 18 photos
 - A "Camera JPEG" / "Edited RAW" badge per preview.
 - "Share 18" is the only primary button.
 - Advanced options expand below (quality, color space, filename, sharpening).
-- If the selection includes unpaired/offline assets, show a warning and let the user exclude them.
+- If the selection includes edited photos whose RAW has not finished copying, show a warning and let the user exclude them.
 
 ### 6.3 Event selection helpers
 
@@ -367,7 +367,7 @@ Keep it short and specific:
 - "GPS location removed."
 - "Watermark: © Your Name."
 - "Not enough space for 18 photos. Free up 240 MB or choose a smaller size."
-- "2 photos are on the card. Reconnect to include them."
+- "2 RAWs are still missing. Reconnect the camera to include your edits."
 
 No jargon like "LUT", "color space", or "render" in the primary UI. Put those in an info popover for the curious.
 

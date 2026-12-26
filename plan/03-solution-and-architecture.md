@@ -1,6 +1,6 @@
 # 03 — Solution and Architecture
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 ---
 
@@ -62,12 +62,13 @@ PocketDarkroom/
 ├── Core/
 │   ├── Models/            # Project, Asset, Pair, Edit, Recipe, Preset
 │   ├── Database/          # GRDB schema, migrations, repositories
-│   ├── Files/             # paths, bookmarks, atomic writes, hashing
+│   ├── Files/             # paths, atomic writes, hashing
 │   ├── Logging/           # OSLog, signposts, diagnostics
 │   └── Settings/
 ├── Ingest/
-│   ├── FolderScanner.swift
-│   ├── PhotoKitImporter.swift
+│   ├── ImportSource.swift      # list + fetch contract
+│   ├── DeviceSource.swift      # camera cable / card reader
+│   ├── FolderSource.swift      # folder picker fallback
 │   ├── PairingEngine.swift
 │   ├── ImportSession.swift
 │   └── ProxyGenerator.swift
@@ -145,12 +146,13 @@ Because AI agents write most of the code, the layout is part of the architecture
 | GPU | Metal-backed `CIContext` | LUTs, curves, resize, preview at interactive speed. |
 | Color math | Accelerate/vDSP + simd | Fast fitting and ΔE on CPU; no GPU readback for small samples. |
 | Persistence | SQLite via GRDB | Deterministic migrations, WAL, testability, performance at 10k+ assets. |
-| Files | `FileManager`, security-scoped bookmarks | Referenced projects, external SSD, resumable imports. |
+| Files | `FileManager`, system folder picker | Copied originals; fallback import source. |
+| Connected cameras | `ImageCaptureCore` (to be proven in the ingest spike) | Cable and card reader without picking a folder. |
 | Photos | PhotoKit (`PHAssetResource`, `PHAssetResourceManager`) | RAW+JPEG resources, iCloud download, shared albums. |
 | Share | `UIActivityViewController` / `ShareLink` | System share sheet, AirDrop, Messages, Files. |
 | Print | `UIPrintInteractionController`, PDFKit/Core Graphics | AirPrint, 4x6, zine PDF. |
 | PDF | `UIGraphicsPDFRenderer` or PDFKit | Vector text, 300 dpi images, marks. |
-| Background | `BGProcessingTask`, `Task` cancellation | Long exports/imports; explicit progress. |
+| Background | `BGContinuedProcessingTask`, `Task` cancellation | Imports/exports the user starts; system progress display; can still be stopped. |
 | Logging | OSLog + MetricKit | Privacy-friendly diagnostics; crash/hang metrics. |
 | Tests | XCTest, XCUITest, snapshot tests | Unit, UI, visual regression. |
 | CI | Xcode Cloud or GitHub Actions macOS + fastlane | Build, test, TestFlight upload; agent changes must pass CI. |
@@ -198,8 +200,6 @@ PrintProject 1──* PrintItem
 | coverAssetID | TEXT | Nullable |
 | cameraModels | TEXT (JSON) | Derived/cached |
 | notes | TEXT | |
-| storageMode | TEXT | `referenced` / `consolidated` |
-| rootBookmark | BLOB | Security-scoped bookmark for referenced folder |
 | archived | BOOL | |
 
 #### `assets`
@@ -211,8 +211,8 @@ PrintProject 1──* PrintItem
 | kind | TEXT | `raw` / `jpeg` |
 | fileName | TEXT | Original name |
 | relativePath | TEXT | For scanned folders |
-| source | TEXT | `folder` / `photos` / `airdrop` |
-| sourceIdentifier | TEXT | PhotoKit localIdentifier or bookmark |
+| source | TEXT | `device` / `folder`; later `photos` / `airdrop` / `wifi` |
+| sourceIdentifier | TEXT | Identifier within the source, if any |
 | contentHash | TEXT | SHA-256 |
 | fileSize | INTEGER | |
 | captureDate | DATE | EXIF |
@@ -237,7 +237,7 @@ Indexes: `(projectID, captureDate)`, `(contentHash)`, `(projectID, kind)`, `(sou
 | projectID | TEXT | |
 | rawAssetID | TEXT | Nullable if unpaired |
 | jpegAssetID | TEXT | Nullable if unpaired |
-| confidence | TEXT | `exact` / `probable` / `manual` / `unpaired` |
+| confidence | TEXT | `exact` / `manual` / `ambiguous` / `unpaired` |
 | score | REAL | 0–1 |
 | createdAt | DATE | |
 
@@ -345,11 +345,24 @@ Per-image LUTs are stored on the edit, not as reusable recipes. Only multi-pair 
 | id | TEXT/UUID | |
 | projectID | TEXT | |
 | source | TEXT | |
-| rootPath/bookmark | TEXT/BLOB | |
 | total/processed/failed | INTEGER | |
 | status | TEXT | `scanning` / `importing` / `paused` / `complete` / `failed` |
-| journalPath | TEXT | Resume log |
 | startedAt/completedAt | DATE | |
+
+#### `import_files`
+
+One row per file in a batch. This is the only record of import progress.
+
+| Field | Type | Notes |
+|---|---|---|
+| batchID | TEXT | FK |
+| fileName / folder | TEXT | As reported by the source |
+| fileSize | INTEGER | Nullable until fetched |
+| captureDate | DATE | Nullable until fetched |
+| cameraModel | TEXT | Nullable until fetched |
+| state | TEXT | `pending` / `copied` / `skipped` / `failed` |
+| assetID | TEXT | Set in the same transaction as `copied` |
+| error | TEXT | |
 
 ### File layout
 
@@ -360,6 +373,7 @@ Application Support/
     ├── pocketdarkroom.sqlite-wal
     ├── Projects/
     │   └── <projectID>/
+    │       ├── Originals/
     │       ├── LUTs/
     │       │   ├── <assetID>-match.cube
     │       │   └── <recipeID>.cube
@@ -374,7 +388,7 @@ Application Support/
         └── Fit/                    # transient sampling buffers
 ```
 
-Originals are **not** in this tree unless the project is consolidated. Consolidated originals live under `Projects/<projectID>/Originals/`.
+Every import copies originals into `Projects/<projectID>/Originals/`. The app treats them as read-only.
 
 ---
 
@@ -445,8 +459,8 @@ A 3D LUT captures cross-channel color shifts and hue twists that a small set of 
 
 ### Background
 
-- Imports/exports that outlive a few seconds use `BGProcessingTask` where appropriate.
-- iOS may suspend the app; the outbox and import journal make resume safe.
+- Imports/exports the user starts use `BGContinuedProcessingTask` (iOS 26+).
+- iOS may suspend the app; the outbox and the per-file import records make resume safe.
 - Show a clear "Keep the app open" message for large batches; do not promise background completion.
 
 ---
@@ -463,8 +477,7 @@ A 3D LUT captures cross-channel color shifts and hue twists that a small set of 
 ### Files
 
 - Write to a temp file in the same volume, `fsync`, then atomic rename.
-- Content hash (SHA-256) on import; store; use for dedupe and relink.
-- Security-scoped bookmarks for referenced folders; resolve on launch; handle stale bookmarks.
+- Content hash (SHA-256) on import; store; use for dedupe and copy verification.
 - Never write to the source card. Open read-only.
 - Proxies are regenerable; edits/LUTs are not, so back them up in the project bundle.
 
@@ -536,12 +549,12 @@ This is the backup/migration path and the basis for future sync.
 |---|---|---|---|
 | ADR-001 | Focused app, not a full editor | Lightroom clone; existing-app chain | Differentiation is the match + workflow; scope control. |
 | ADR-002 | Per-image JPEG-referenced match | Generic camera profile; recipe preset only | Handles auto WB/exposure and the actual recipe; better starting point. |
-| ADR-003 | SD-first ingest | Wireless RAW; cloud ingest | Sony apps can’t send RAW from these bodies; SD is fast/reliable. |
+| ADR-003 | Cable and card reader first; wireless later through the same source contract | Wireless first; Photos first; cloud ingest | RAW needs a cable or reader on most of the cameras; see D-023. |
 | ADR-004 | Local-first, no account | Cloud library | Privacy, reliability, speed; sync later. |
 | ADR-005 | SQLite/GRDB | SwiftData/Core Data | Migrations, queries, bulk performance, testability. |
 | ADR-006 | Port LUTzy MIT extractor | Reimplement from scratch | Proven approach; saves weeks; MIT-compatible. |
 | ADR-007 | Core Image + Metal | Custom Metal pipeline; LibRaw | Apple-supported RAW, fast LUTs, less maintenance. |
-| ADR-008 | Reference originals + optional consolidate | Always copy; always reference | Balances storage and reliability; user chooses. |
+| ADR-008 | Copy all originals, JPEGs first | Reference originals; copy keepers only | Survives unplugging and formatting; one behavior for every source; see D-022. |
 | ADR-009 | Persistent outbox | Share immediately from memory | Retry without re-render; survives app kill. |
 | ADR-010 | No analytics by default | Standard analytics SDK | Privacy; the user is the first customer. |
 | ADR-011 | Agent-first repo contract (`AGENTS.md`, small modules, tests as spec, `ponytail` style) | Ad-hoc agent prompts; giant tasks; overbuilding | Keeps AI-generated code reviewable, minimal, and testable. |

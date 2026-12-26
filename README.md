@@ -2,8 +2,8 @@
 
 **Working title.** A Sony-first iPhone/iPad workflow for RAW+JPEG film looks, fast event sharing, and small prints.
 
-- Status: Draft v0.5
-- Date: 2026-12-22
+- Status: Draft v0.6
+- Date: 2026-12-26
 - This repo: planning only for now. Code will live under `app/` later.
 - Working name: "Pocket Darkroom" is a placeholder. Trademark/App Store name check is pending.
 - Project shape: personal-first; optional App Store release later.
@@ -14,7 +14,7 @@
 ## Read this first
 
 1. The camera's JPEG is the reference. It already contains the film look. The app's core job is to make the RAW look like that JPEG, per image, then let you edit from there. We are not rebuilding Lightroom.
-2. Sony's own app cannot send RAW from the A6400 or RX100 VII to an iPhone/iPad. Imaging Edge Mobile converts RAW to JPEG. The reliable RAW path is a USB-C SD card reader (or camera cable) into Photos/Files. The plan treats SD ingest as a first-class feature, not a fallback.
+2. Sony's phone app cannot send RAW from these cameras: Imaging Edge Mobile converts RAW to JPEG. Version 1 therefore imports by USB cable or card reader and copies everything to the device, JPEGs first. Wireless JPEG import comes later, and the design leaves room for it.
 3. The highest-risk technical claim is the RAW-to-JPEG match. It is feasible: a proven open-source macOS implementation (LUTzy, MIT) already derives a 3D LUT from a RAW+JPEG pair using Core Image's `CIRAWFilter`. We will port and validate that approach on iOS before building the rest.
 4. The MVP is deliberately narrow: import and pair, one-tap match, basic RAW edits, and an event-share preset with resize/watermark. Printing, sync, and a local web gallery come later.
 5. "Reliable" means edits are never lost, imports resume, exports are verified, and originals are never modified. Reliability is a feature with tests, not a slogan.
@@ -45,7 +45,7 @@ The transform is fitted from the actual pair, so it handles auto white balance, 
 
 A native iPhone/iPad app that does five things well:
 
-1. **Ingest** a shoot from an SD card or Photos, pairing RAW+JPEG automatically.
+1. **Ingest** a shoot from the camera by cable or from a card reader, pairing RAW+JPEG automatically.
 2. **Match** each RAW to its JPEG in one tap, or match a whole shoot in a batch.
 3. **Edit** the matched RAW with a small, intuitive set of controls.
 4. **Share** a selection quickly: longest-edge resize, watermark, GPS stripping, AirDrop/Messages/Files/Shared Album.
@@ -67,7 +67,7 @@ A native iPhone/iPad app that does five things well:
 
 ### The MVP
 
-- Import from Files/SD and Photos.
+- Import from the camera by USB cable or from a card reader; everything is copied to the device, JPEGs first.
 - Minimal first-run permissions/import guidance (not marketing onboarding).
 - Pair RAW+JPEG; show paired/unpaired states.
 - One-tap and batch match; match strength; quality indicator.
@@ -84,7 +84,7 @@ A native iPhone/iPad app that does five things well:
 - Video.
 - Android.
 - Cloud sync between devices.
-- Wireless RAW ingest.
+- Wireless import (designed for, built later) and import from Apple Photos (v1.1).
 - Layers, masks, healing, compositing.
 - RAW-only camera tethering.
 - A public web service.
@@ -131,9 +131,9 @@ A native iPhone/iPad app that does five things well:
 |---|---|---|
 | D-001 | Build a focused native app; do not rebuild a full RAW editor or DAM | Proposed |
 | D-002 | Use the camera JPEG as a per-image reference; derive a color/tone transform for the RAW | Proposed |
-| D-003 | SD-card-first ingest; wireless JPEG is complementary, not the RAW path | Proposed |
+| D-003 | SD-card-first ingest; wireless JPEG is complementary, not the RAW path | Superseded by D-023 |
 | D-004 | Local-first; no cloud dependency or account for the MVP | Proposed |
-| D-005 | Reference originals by default; optional "consolidate project" copy | Proposed |
+| D-005 | Reference originals by default; optional "consolidate project" copy | Superseded by D-022 |
 | D-006 | SQLite/GRDB as system of record; files for LUTs and proxies | Proposed |
 | D-007 | Port the MIT LUTzy reverse-LUT extractor for the MVP | Proposed |
 | D-008 | Share the camera JPEG untouched when there are no edits; render from RAW when edited | Proposed |
@@ -150,6 +150,13 @@ A native iPhone/iPad app that does five things well:
 | D-019 | Start single-agent; add parallel worktrees only after the loop, CI, and module boundaries are stable | Proposed |
 | D-020 | Adopt the `ponytail` skill as the default coding style in `AGENTS.md` (level: full) | Accepted |
 | D-021 | Include crop/rotate/straighten/flip and rule-of-thirds + Fibonacci-spiral guides in the MVP editor | Accepted |
+| D-022 | Every import copies all originals to the device, JPEGs first, then RAWs; no "leave on card" mode | Accepted |
+| D-023 | Version 1 imports by USB cable or card reader with as few steps as possible; wireless follows later through the same source contract | Accepted |
+| D-024 | Pair automatically only when name, camera, and capture time agree; otherwise ask | Accepted |
+| D-025 | Quick duplicate check before copying, full SHA-256 while copying; import progress lives only in the database | Accepted |
+| D-026 | Import from Apple Photos moves from the MVP to v1.1 | Accepted |
+| D-027 | RX100 VII A is the reference camera for import; wireless means "Send to Smartphone" (JPEG), and "Send to Computer" (RAW) is parked | Accepted |
+| D-028 | JPEGs sent over Wi-Fi are joined automatically by their RAWs when the camera or card is next plugged in | Accepted |
 
 Full rationale and status live in [11-risks-decisions-open-questions.md](plan/11-risks-decisions-open-questions.md).
 
@@ -184,7 +191,7 @@ Answered questions are kept for context. New questions are at the bottom.
 2. **Who writes the code?** — **Answered:** AI agents mostly; you direct, review, and test.
 3. **Which exact devices?** — **Answered:** iPhone 16 Pro, iPad Pro 12.9" M1; iOS 26+.
 4. **Do you own the Veres Deni Alex RAW presets (Lightroom/Capture One)?** [Assume yes, but do not bundle them.] This affects the RAW-only recipe workflow.
-5. **How do you currently get files off the card?** [Assume SD reader to iPad, and occasionally a Mac.] This affects ingest priority.
+5. **How do you currently get files off the card?** — **Answered:** as directly as possible, by USB-C to micro-USB cable or card reader; ideally also wirelessly later.
 6. **Do you want iPhone↔iPad sync in year one?** [No; export/import a project bundle first.] This affects architecture and schedule.
 7. **What does "basic RAW processing" include for you?** [The list in the assumptions.] Add/remove before the editor is built.
 8. **Watermark: text, logo, or both?** [Both; text default, logo optional.] This affects the asset model and UI.
@@ -201,7 +208,7 @@ Answered questions are kept for context. New questions are at the bottom.
 ## Next ten actions
 
 1. **Spike the match.** On macOS or iOS, take 10 RAW+JPEG pairs from each camera and recipe, derive a LUT with the LUTzy approach, measure ΔE00 and visual quality. This is the go/no-go gate.
-2. **Confirm the transfer reality on your devices.** Import a RAW+JPEG card into Photos and into Files on the iPad Pro and iPhone 16 Pro; verify pairing, iCloud behavior, and what Imaging Edge Mobile actually sends.
+2. **Confirm the transfer reality on your devices.** Work through the hardware test list in [05-import-transfer-storage.md](plan/05-import-transfer-storage.md) §11; the first eight tests need no code.
 3. **Build the golden dataset.** 50 pairs per camera across recipes, lighting, skin, sky, foliage, high ISO, black-and-white, cropped, and Adobe RGB.
 4. **Write `AGENTS.md` and the task template.** Build/test commands, module map, coding rules, device constraints, "do not" list. See [14-ai-agent-development.md](plan/14-ai-agent-development.md).
 5. **Set up the repo and CI.** `plan/`, `app/`, `AGENTS.md`, a fixture folder, a build/test workflow, and a TestFlight build.
@@ -247,3 +254,4 @@ Answered questions are kept for context. New questions are at the bottom.
 | 2026-12-22 | 0.3 | Tailored the agent plan to the real tooling: Claude Code (limited usage) + local Qwen4 (limited context), model routing, single-agent first, parallel worktrees as a later optimization, and capacity calibration because review time is unknown. |
 | 2026-12-22 | 0.4 | Added the `ponytail` skill to the `AGENTS.md` contract (default level: full), including the distilled rules inline so local models without skill loading still follow them. |
 | 2026-12-22 | 0.5 | Added crop/rotate/straighten/flip plus rule-of-thirds and Fibonacci-spiral guides as explicit MVP editing requirements, UI, tests, and decisions. |
+| 2026-12-26 | 0.6 | Import step reworked: copy everything (JPEGs first), cable or card reader in version 1, stricter pairing, database-only progress, Photos import moved to v1.1, RX100 VII A as reference camera, wireless modes researched, hardware test list added. |

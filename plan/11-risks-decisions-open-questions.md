@@ -1,6 +1,6 @@
 # 11 — Risks, Decisions, and Open Questions
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 ---
 
@@ -13,9 +13,9 @@ Likelihood/impact: Low / Medium / High. Owner is the person who should act, not 
 | R-001 | RAW-to-JPEG match is not good enough on real recipes | Medium | High | Spike first; port LUTzy; multi-pair recipes; honest quality labels; parametric fallback | Mean ΔE00 > 3 on the golden set |
 | R-002 | DRO/local tone mapping makes the match visibly different | High | Medium | Recommend DRO off; optional local contrast approximation; lower confidence; document | Visual mismatch in high-DRO pairs |
 | R-003 | Apple's RAW decoder changes across iOS versions | Medium | High | Pin decoder version; store it per match; re-match action; regression tests | ΔE drift after OS update |
-| R-004 | SD/card-reader ingest is flaky on iPhone/iPad | Medium | High | Test readers; Files-first path; Photos fallback; resume journal; clear errors | Unmounts/errors in the field |
-| R-005 | Photos/iCloud splits or hides RAW+JPEG pairs | Medium | High | PhotoKit resource inspection; timestamp pairing; "download originals"; manual pair | Pairs show as separate assets |
-| R-006 | Storage pressure on 128 GB iPad/iPhone | High | Medium | Referenced mode; proxy cache eviction; size estimates; external SSD; consolidate only keepers | Free space low |
+| R-004 | Cable or card-reader import is flaky on iPhone/iPad | Medium | High | Hardware test list in 05 §11; folder picker fallback; per-file resume; clear errors | Unmounts/errors in the field |
+| R-005 | Photos/iCloud splits or hides RAW+JPEG pairs (v1.1) | Medium | Medium | PhotoKit resource inspection; timestamp pairing; "download originals"; manual pair | Pairs show as separate assets |
+| R-006 | Storage pressure, because every import copies all originals | High | Medium | Size shown before import; per-project usage; export and remove finished projects; preview cache eviction | Free space low |
 | R-007 | Performance/thermal issues on the target devices | Medium | Medium | Reference-device tests; 2048px previews; bounded concurrency; performance budgets | Slider lag/throttling |
 | R-008 | Scope creep into a full editor/DAM | High | High | Non-goals; roadmap gates; MVP definition; say no | New feature requests before MVP |
 | R-009 | Legal/IP issue with recipes/presets/names | Medium | High | Don't bundle third-party recipes; import user files; nominative use; trademark check; "film looks" wording | Cease-and-desist or App Review rejection |
@@ -26,8 +26,8 @@ Likelihood/impact: Low / Medium / High. Owner is the person who should act, not 
 | R-014 | Zine prints wrong/upside down | Low | High | Verified imposition; print/fold test; edge ticks; first-time user test | Page order wrong |
 | R-015 | Selphy color is poor via AirPrint | Medium | Medium | Test print; output preset; Canon app fallback | Prints too dark/saturated |
 | R-016 | Solo maintainer burnout/bus factor (agent fatigue, review backlog) | Medium | High | Modular code; docs; tests; CI; realistic schedule; consider a contractor for hard modules | Slipping milestones |
-| R-017 | Wireless RAW expectation mismatch | High | Medium | Be explicit: these bodies can't; offer SD path; document upgrade options | User asks "why can't it just send RAW?" |
-| R-018 | iOS background limits break long exports | High | Medium | Foreground guidance; BGProcessingTask; persistent outbox; resume | Export pauses when backgrounded |
+| R-017 | Wireless RAW expectation mismatch | High | Medium | Be explicit: the RX100 VII A sends JPEG only; wireless RAW is parked (D-027) | User asks "why can't it just send RAW?" |
+| R-018 | iOS background limits break long exports | High | Medium | Foreground guidance; BGContinuedProcessingTask; persistent outbox; resume | Export pauses when backgrounded |
 | R-019 | Database migration bug loses edits | Low | High | Backup before migration; migration tests; forward-only; project bundle | Crash after update |
 | R-020 | Third-party LUT format/size incompatibility | Medium | Low | Validate `.cube`; support 17/33/65; clear errors | Import fails |
 | R-021 | AI-agent code quality: invented APIs, overfit tests, skipped errors | High | High | Small task briefs; tests as contract; CI; separate review agent; human merge gate | Repeated red CI/rework |
@@ -38,6 +38,13 @@ Likelihood/impact: Low / Medium / High. Owner is the person who should act, not 
 | R-026 | Limited Claude usage / local context window causes task thrash | High | High | Route small tasks to Qwen4; reserve Claude for hard reasoning; small file sets; escalate after two loops; batch prompts | Repeated context overflow/quota stalls |
 | R-027 | Review capacity lower than expected, so the calendar slips | High | High | Measure two weeks; reforecast; minimum cadence; cut scope (Files-only, iPad-first, JPEG-share-first) or hire help | Review backlog; missed device sessions |
 | R-028 | Parallel worktrees start too early, causing conflicts/duplicate abstractions | Medium | Medium | Single-agent first; §5.1 readiness checklist; two agents max; merge queue; human integrator | Merge conflicts/rework spike |
+
+### Added 2026-12-26
+
+| ID | Risk | Likelihood | Impact | Mitigation | Trigger |
+|---|---|---|---|---|---|
+| R-029 | The app's copy is the only copy after the card is formatted, and is lost with the device, app, or project | Medium | High | Never suggest formatting after import; plain warning on removal; bundle export with originals | User formats the card without a backup |
+| R-030 | `ImageCaptureCore` does not list files from these cameras | Medium | Medium | Test first; folder picker fallback; try both USB modes | Empty file list in the spike |
 
 ### Top four
 
@@ -56,9 +63,9 @@ Statuses: Proposed / Accepted / Superseded.
 |---|---|---|---|---|
 | D-001 | Build a focused native app; do not rebuild a full RAW editor or DAM | Proposed | Differentiation is the match + workflow; scope control. | 2026-12-22 |
 | D-002 | Use the camera JPEG as a per-image reference; derive a color/tone transform for the RAW | Proposed | Handles auto WB/exposure and the actual recipe; better than generic profiles. | 2026-12-22 |
-| D-003 | SD-card-first ingest; wireless JPEG is complementary | Proposed | Sony apps can't send RAW from A6400/RX100 VII; SD is fast/reliable. | 2026-12-22 |
+| D-003 | SD-card-first ingest; wireless JPEG is complementary | Superseded by D-023 | Sony apps can't send RAW from A6400/RX100 VII; SD is fast/reliable. | 2026-12-22 |
 | D-004 | Local-first; no cloud dependency or account for the MVP | Proposed | Privacy, speed, reliability; sync later. | 2026-12-22 |
-| D-005 | Reference originals by default; optional consolidate | Proposed | Balances storage and reliability; user chooses. | 2026-12-22 |
+| D-005 | Reference originals by default; optional consolidate | Superseded by D-022 | Balances storage and reliability; user chooses. | 2026-12-22 |
 | D-006 | SQLite/GRDB as system of record | Proposed | Migrations, queries, bulk performance, testability. | 2026-12-22 |
 | D-007 | Port the MIT LUTzy reverse-LUT extractor for the MVP | Proposed | Proven approach; saves weeks; MIT-compatible. | 2026-12-22 |
 | D-008 | Share camera JPEG untouched when no edits; render from RAW when edited | Proposed | Avoids unnecessary re-encode; respects the camera look. | 2026-12-22 |
@@ -75,12 +82,20 @@ Statuses: Proposed / Accepted / Superseded.
 | D-019 | Start single-agent; add parallel worktrees only after the loop, CI, and module boundaries are stable | Proposed | Parallelism before readiness creates conflicts and review backlog. | 2026-12-22 |
 | D-020 | Adopt the `ponytail` skill as the default coding style in `AGENTS.md` (level: full) | Accepted | Smallest complete change, no speculative extras, prove it with a test; counters agent overbuilding. | 2026-12-22 |
 | D-021 | Include crop/rotate/straighten/flip and rule-of-thirds + Fibonacci-spiral guides in the MVP editor | Accepted | The user asked for these as basic editing tools; they are composition-critical, not advanced effects. | 2026-12-22 |
+| D-022 | Every import copies all originals to the device, JPEGs first, then RAWs; no "leave on card" mode | Accepted | Chosen by the user. Survives an unplugged or formatted card; works the same for cable, reader, and wireless. | 2026-12-26 |
+| D-023 | Version 1 imports by USB cable or card reader with as few steps as possible; wireless follows later through the same source contract | Accepted | Chosen by the user. RAW needs a cable or reader on most of the cameras; planning for wireless now keeps it cheap. | 2026-12-26 |
+| D-024 | Pair automatically only when name, camera, and capture time agree; otherwise ask | Accepted | Removes the 10-second rule that contradicted "never pair across capture times"; safe for bursts. | 2026-12-26 |
+| D-025 | Quick duplicate check before copying, full SHA-256 while copying; import progress lives only in the database | Accepted | The review sheet appears without reading every file; no second record that can disagree. | 2026-12-26 |
+| D-026 | Import from Apple Photos moves from the MVP to v1.1 | Accepted | The user imports by cable or reader; saves MVP time. | 2026-12-26 |
+| D-027 | RX100 VII A is the reference camera for import; wireless means "Send to Smartphone" (JPEG), and "Send to Computer" (RAW) is parked | Accepted | It is the user's most used camera and does not offer "Send to Computer". | 2026-12-26 |
+| D-028 | JPEGs sent over Wi-Fi are joined automatically by their RAWs when the camera or card is next plugged in | Accepted | Chosen by the user. Fast sharing at the event without a second, separate library later. | 2026-12-26 |
 
 ### Decisions we are not making yet
 
 - App Store listing type (public vs unlisted) and timing.
 - Subscription vs one-time purchase (only if released).
 - iCloud sync architecture.
+- Whether copied originals are part of the device's iCloud backup.
 - Local web gallery vs cloud gallery.
 - Whether to support Android/web.
 - Whether to add a bundled RAW decoder (LibRaw) if Apple's is insufficient.
@@ -111,10 +126,10 @@ These change the plan; defaults are in brackets.
 - **Why it matters:** whether we can build a RAW-only recipe path from them (with your permission) or rely on `.cube` LUTs/calibration.
 - **Default:** assume yes, but do not bundle; import user-created LUTs.
 
-### Q5. How do you get files off the card today?
+### Q5. How do you get files off the card today? — Answered
 
-- **Why it matters:** ingest priority (SD vs Photos vs Mac).
-- **Default:** SD reader to iPad; occasional Mac.
+- **Answer:** as directly as possible: USB-C to micro-USB cable or card reader. Wireless in the style of Imaging Edge Mobile is wanted later.
+- **Effect:** D-022, D-023. The RX100 VII A is the most used camera and comes first (D-027).
 
 ### Q6. Do you want iPhone↔iPad sync in year one?
 
@@ -206,7 +221,8 @@ These change the plan; defaults are in brackets.
 | RAW+JPEG pairs share a basename | High | Card inspection. |
 | Apple RAW supports both cameras | High | Apple list; device test. |
 | `CIRAWFilter` neutral render is stable enough | Medium | Spike across iOS versions. |
-| SD reader works reliably on both devices | Medium | Device test. |
+| Cable and card reader work reliably on both devices | Medium | 05 §11. |
+| `ImageCaptureCore` lists and fetches files from these cameras | Low | 05 §11, test 9. |
 | Photos exposes both resources | High | PhotoKit test. |
 | A 17³ LUT is enough for per-image storage | Medium | Visual comparison vs 33³. |
 | The user will accept a quality label instead of perfection | Medium | Personal dogfood. |

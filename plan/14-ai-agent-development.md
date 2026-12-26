@@ -1,6 +1,6 @@
 # 14 — AI-Agent Development
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 This project is written mostly by AI agents. That is a legitimate way to build software, but it fails in predictable ways: agents invent APIs, overfit tests, duplicate utilities, skip error handling, make enormous diffs, or confidently “fix” the wrong layer. This document is the operating manual that keeps the repo legible and the output trustworthy.
 
@@ -123,7 +123,7 @@ xcodebuild test ... -only-testing:PocketDarkroomTests/PairingTests
 
 ## Modules
 - Core: models, SQLite/GRDB, files, logging. No Core Image, no SwiftUI.
-- Ingest: folder/PhotoKit scanning, pairing, import journal. No rendering.
+- Ingest: import sources, pairing, verified copy, resume. No rendering.
 - Imaging: CIRAWFilter, LUT fit/apply, color math. No UI.
 - Editor: edit stack, preview/full render. Calls Imaging.
 - Export: presets, resize, watermark, metadata, outbox.
@@ -403,8 +403,8 @@ If you skip the device/color checkpoints, the agents will optimize for tests and
 ```
 Read AGENTS.md and plan/05-import-transfer-storage.md §4.
 Implement folder pairing for Sony basenames (DSC01234.ARW + DSC01234.JPG),
-case-insensitive, plus a timestamp fallback within 2 seconds.
-Return a PairingResult with exact/probable/ambiguous/unpaired.
+case-insensitive, same camera, capture times within 2 seconds.
+Return a PairingResult with exact/ambiguous/unpaired. Never pair on time alone.
 Do not touch PhotoKit. Add unit tests for exact, case, timestamp, ambiguous,
 different camera, and duplicate cases. Run the PairingTests and paste output.
 ```
@@ -543,8 +543,9 @@ These are sized for early agent work, in dependency order. Each needs its own ta
 
 1. **Repo skeleton + `AGENTS.md` + CI** — build, test, one placeholder test, TestFlight later.
 2. **Core models + SQLite schema + migrations** — Project, Asset, Pair, Edit; migration test.
-3. **Folder scanner + basename pairing** — exact/case/timestamp/ambiguous; unit tests.
-4. **Import journal + resume** — pause/resume; no duplicates; integration test.
+3. **Folder source + pairing** — list/fetch contract; exact/case/time/ambiguous/late partner; unit tests.
+4. **Verified copy + resume** — JPEGs first; per-file records; pause/resume; no duplicates; integration test.
+   Then the connected-device source, once the ingest spike has proven it.
 5. **Thumbnail/proxy generation** — 256 px/2048 px; memory-bounded; cache.
 6. **Neutral RAW decode wrapper** — `CIRAWFilter`, pinned decoder, draft preview; unit test on a fixture.
 7. **LUT fit (port LUTzy)** — bin/fill 33³; synthetic gamma/matrix tests; timing.
