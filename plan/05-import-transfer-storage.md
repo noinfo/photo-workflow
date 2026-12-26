@@ -279,11 +279,28 @@ Photos are recognized by camera, name, and capture time (§4), so this also work
 
 Start with the RX100 VII A. Use a card with about 20 RAW+JPEG pairs, one RAW-only photo, a burst, and a video. Record results in [12-research-notes.md](12-research-notes.md).
 
-### Today, without any code
+**Status (2026-12-26):** no test has been run yet. The cable test below comes first.
+
+### First: the RX100 VII A cable test
+
+Shows whether the cable route works at all. Needs the camera, its micro-USB cable to USB-C, the iPad, and a few RAW+JPEG photos on the card.
+
+1. On the camera, set Network → Ctrl w/ Smartphone to Off, and Setup → USB Connection to Mass Storage.
+2. Connect the camera to the iPad and turn it on.
+3. Open Files: does the camera appear, and are the ARW files in its DCIM folder?
+4. Open Photos: does an import view appear, and does it show the RAW+JPEG photos?
+5. Unplug, set USB Connection to MTP, and repeat steps 2 to 4.
+
+| USB mode | In Files? | In Photos? | ARW files there? | Notes |
+|---|---|---|---|---|
+| Mass Storage | | | | |
+| MTP | | | | |
+
+### All tests without any code
 
 | # | Test | What to note |
 |---|---|---|
-| 1 | Connect the RX100 VII A to the iPad by cable, USB mode Mass Storage | Does it appear in Files? In the import view of Photos? Are the ARW files there? |
+| 1 | Cable test above, USB mode Mass Storage | Does it appear in Files? In the import view of Photos? Are the ARW files there? |
 | 2 | Same with USB mode MTP | Same |
 | 3 | Repeat 1 and 2 on the iPhone, with USB Power Supply On and Off | Same; any warning about power? |
 | 4 | Put the card in the reader, on the iPad and the iPhone | Does it appear in Files? Are the ARW files in DCIM? |
