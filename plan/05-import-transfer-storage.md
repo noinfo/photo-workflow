@@ -15,6 +15,7 @@ The match engine is worthless if the files cannot get onto the device reliably. 
 | What an import does | Copies everything to the device, JPEGs first, then RAWs. No "leave it on the card" mode. | D-022 |
 | Sources in version 1 | Camera on a USB cable, or a card reader. | D-023 |
 | Wireless | Later, but the design leaves room for it now. | D-023 |
+| Wi-Fi first, RAWs on plug-in | JPEGs sent over Wi-Fi are joined by their RAWs at the next cable or card import. | D-028 |
 | Automatic pairing | Only when name, camera, and capture time all agree. Otherwise ask. | D-024 (proposed) |
 | Duplicates and resume | Quick check before copying, full check while copying; progress lives only in the database. | D-025 (proposed) |
 | Import from Apple Photos | Moves to v1.1. | D-026 (proposed) |
@@ -225,6 +226,15 @@ Sources are in [12-research-notes.md](12-research-notes.md) §1.6. Nothing here 
 - Send to Smartphone: permission to join the camera's Wi-Fi and to use the local network. The camera's address is fixed, so no network search is needed.
 - Send to Computer (parked): the camera is found with a network broadcast that needs [Apple's approval](https://developer.apple.com/forums/thread/838025), and pairing uses Sony-specific USB commands that are proven on Mac but not on iOS.
 
+**How it should feel (D-028)**
+
+1. At the event, you send a few JPEGs from the camera over Wi-Fi. They land in a project and can be shared right away. Each shows "RAW missing".
+2. Later you plug in the camera or card. The app recognizes those photos and says: "12 RAWs for photos you already have · 72 new pairs".
+3. The RAWs join their JPEGs in the same project. Nothing appears twice, and shared marks and ratings stay.
+4. The rest of the shoot is offered for the same project in the same import.
+
+Photos are recognized by camera, name, and capture time (§4), so this also works if the card is read on its own.
+
 **What version 1 must do so this stays cheap**
 
 - Keep the source contract in §2.3, with size and capture time allowed to be missing until a file is fetched.
@@ -256,7 +266,7 @@ Sources are in [12-research-notes.md](12-research-notes.md) §1.6. Nothing here 
 6. **JPEGs first:** with 300 pairs, browsing and sharing a camera JPEG works before the first RAW has finished.
 7. **Verification:** a deliberately damaged copy is detected and never reported as imported.
 8. **Independence:** after the import, everything works with the camera and card gone, including matching and full-size export.
-9. **Late RAW:** a JPEG imported alone is joined by its RAW in a later import, keeping its edits.
+9. **Late RAW:** a JPEG imported alone is joined by its RAW in a later import: same project, one photo, shared marks kept, and the JPEG is not copied again.
 10. **No writes:** the card's files and modification times are unchanged.
 11. **Bad file:** one corrupt ARW is reported and does not stop the import.
 12. **Low space:** the import refuses to start or pauses safely; no half-recorded photos.

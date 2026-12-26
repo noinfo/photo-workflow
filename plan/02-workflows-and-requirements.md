@@ -194,7 +194,7 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 | IMP-10 | Never modify/delete source files | P0 | Card and Photos are read-only; verified by test. |
 | IMP-11 | Import from AirDrop/Files share sheet | P1 | Opens the app with files; same pairing. |
 | IMP-12 | Watch a folder for new files | P2 | Optional; not required. |
-| IMP-13 | Join a RAW to a JPEG imported earlier | P0 | Same project, one photo, edits kept. |
+| IMP-13 | Join a RAW to a JPEG imported earlier | P0 | Same project, one photo, shared marks and edits kept; the JPEG is not copied again. |
 | IMP-14 | Wireless import from Sony cameras | P2 | Uses the same review, pairing, and verification as version 1. |
 
 ### 4.3 Matching
