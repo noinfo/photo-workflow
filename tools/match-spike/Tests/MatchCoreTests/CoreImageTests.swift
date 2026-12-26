@@ -33,7 +33,7 @@ func ciImage(_ image: PixelImage) -> CIImage {
     let gpu = pixels(applying(lut, to: ciImage(source)), width: source.width, height: source.height, context: CIContext())
     for y in stride(from: 0, to: source.height, by: 7) {
         for x in stride(from: 0, to: source.width, by: 7) {
-            #expect(abs(gpu.color(x, y) - lut.apply(source.color(x, y))).max() < 2.5 / 255)
+            #expect(distance(gpu.color(x, y), lut.apply(source.color(x, y))) < 2.5 / 255)
         }
     }
 }

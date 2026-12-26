@@ -8,7 +8,8 @@ func testImage(shift: (x: Int, y: Int) = (0, 0), look: (SIMD3<Float>) -> SIMD3<F
     var rgba: [UInt8] = []
     for y in 0..<height { for x in 0..<width {
         let u = Float(x + shift.x), v = Float(y + shift.y)
-        var c = SIMD3<Float>(0.5 + 0.35 * sin(u / 90), 0.5 + 0.35 * sin(v / 70), 0.5 + 0.35 * cos((u + v) / 110))
+        let waves = SIMD3<Float>(sin(u / 90), sin(v / 70), cos((u + v) / 110))
+        var c = waves * 0.35 + 0.5
         if (Int(u) / 24) % 5 == 0 && (Int(v) / 24) % 4 == 0 { c = SIMD3(repeating: 0.8) - c * 0.5 }
         let out = look(c).clamped(lowerBound: .zero, upperBound: .one) * 255
         rgba += [UInt8(out.x.rounded()), UInt8(out.y.rounded()), UInt8(out.z.rounded()), 255]
@@ -81,13 +82,21 @@ func recoversAKnownLook(look: @Sendable (SIMD3<Float>) -> SIMD3<Float>) throws {
 }
 
 @Test func lutReturnsItsLatticeValues() {
-    let raw = (0..<2000).map { i in SIMD3(Float(i % 13) / 12, Float(i % 11) / 10, Float(i % 7) / 6) }
+    let raw: [SIMD3<Float>] = (0..<2000).map { i in
+        let r = Float(i % 13) / 12, g = Float(i % 11) / 10, b = Float(i % 7) / 6
+        return SIMD3<Float>(r, g, b)
+    }
     let (lut, _) = fitLUT(raw: raw, jpeg: raw)
     for (r, g, b) in [(0, 0, 0), (32, 32, 32), (5, 20, 31)] {
-        let node = SIMD3(Float(r), Float(g), Float(b)) / 32
-        #expect(abs(lut.apply(node) - lut.values[lut.index(r, g, b)]).max() < 1e-5)
-        #expect(abs(lut.apply(node) - node).max() < 0.01)
+        let node = SIMD3<Float>(Float(r), Float(g), Float(b)) / 32
+        let out = lut.apply(node)
+        #expect(distance(out, lut.values[lut.index(r, g, b)]) < 1e-5)
+        #expect(distance(out, node) < 0.01)
     }
 }
 
-func abs(_ v: SIMD3<Float>) -> SIMD3<Float> { SIMD3(Swift.abs(v.x), Swift.abs(v.y), Swift.abs(v.z)) }
+/// Largest difference in any channel.
+func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
+    let d = a - b
+    return max(abs(d.x), abs(d.y), abs(d.z))
+}
