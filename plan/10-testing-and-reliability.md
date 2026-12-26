@@ -1,6 +1,6 @@
 # 10 — Testing and Reliability
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 Reliability is the product promise that matters most after the look. A photo app that loses an edit or a file is worse than a slow one. This document defines how we prove reliability instead of hoping for it.
 
@@ -128,8 +128,10 @@ Do not check the user’s personal photos into a public repo. Use synthetic or c
 ### 3.3 Pairing
 
 - Exact basename, case-insensitive.
-- Adjacent folder.
-- Timestamp within 2 s; outside 2 s not paired.
+- Same name in another folder with a different capture time: not paired.
+- Same name, same camera, within 2 s: paired. Outside 2 s: not paired.
+- Different name within 2 s (burst): `.ambiguous`, never paired automatically.
+- RAW imported after its JPEG joins the existing photo.
 - Different camera models never paired.
 - Ambiguous candidates produce `.ambiguous`, not a guess.
 - Manual pair persists across re-import.
@@ -151,7 +153,7 @@ Do not check the user’s personal photos into a public repo. Use synthetic or c
 - Migrations from every prior schema to current.
 - Bulk insert 1,000 assets in one transaction.
 - Crash during transaction leaves a consistent DB.
-- Stale bookmark resolution.
+- A file is `copied` only together with its asset record.
 - Project bundle round-trip.
 
 ### 3.6 Crop/rotation/guides
@@ -173,12 +175,13 @@ Do not check the user’s personal photos into a public repo. Use synthetic or c
 | Re-import the same folder | Zero duplicates. |
 | Eject at 40% then resume | No loss/duplication. |
 | Import a RAW-only folder | Unpaired state, recipe path. |
-| Import from a fake PhotoKit provider | RAW resource retrieval, iCloud progress. |
+| Import from a fake camera source | List/fetch contract, unplug errors, missing metadata. |
+| Copy damaged on write | Verification catches it; never reported as imported. |
 | Match 10 pairs and export | LUT apply, color, metadata. |
 | Force-quit after edit, relaunch | Edit restored. |
 | Export to a full disk | No partial file; clear error. |
 | Kill during export | Outbox resumes/retries; no corrupt file. |
-| Delete project | Originals untouched; DB cleaned. |
+| Delete project | Warning shown; app copies and DB cleaned; card untouched. |
 | Project bundle export/import | Edits/LUTs restored on a clean install. |
 
 Use dependency injection for file systems, PhotoKit, and clocks so tests are deterministic.
@@ -194,7 +197,7 @@ Critical flows:
 3. Open Crop → rotate 90° → straighten → flip → toggle thirds/Fibonacci → export → orientation correct and no guide lines in the file.
 4. Select 10 → share → Event preset → watermark → outbox ready → share sheet appears.
 5. Unpaired RAW → "Choose recipe" → apply → export.
-6. Card removed → offline banner → reconnect → export works.
+6. Unplugged during import → paused banner → reconnect → resume completes; full-size export works unplugged.
 7. Full disk → export error → free space → retry.
 8. VoiceOver: import → match → edit → crop → share.
 9. Dynamic Type XXXL: no clipped primary controls.
@@ -292,9 +295,7 @@ Expected: no data loss, no duplicate imports, no corrupt exports, resumable stat
 
 - Card removed; reinserted.
 - Files renamed/moved on the card.
-- Photos asset deleted after import.
-- iCloud asset unavailable offline.
-- Stale security-scoped bookmark.
+- Camera sleeps or changes USB mode mid-import.
 
 ### 9.4 Bad inputs
 
@@ -341,8 +342,8 @@ Test at least:
 |---|---|
 | iPhone 16 Pro | Primary capture/share; USB-C card reader. |
 | iPad Pro 12.9" M1 | Primary editing; Thunderbolt/USB 4 reader. |
-| 128 GB storage configuration | Storage pressure; referenced vs consolidated. |
-| iCloud-optimized library | RAW download behavior. |
+| 128 GB storage configuration | Storage pressure with copied originals. |
+| iCloud-optimized library | RAW download behavior (v1.1, with Photos import). |
 | Simulator (iPhone 16 Pro / iPad Pro 12.9") | Layout/logic; not color/perf/card-reader. |
 
 If the App Store release happens, add the oldest supported iPhone/iPad to the matrix and re-run the performance/color suite. Do not raise the minimum silently; make it a product decision.
@@ -459,7 +460,7 @@ If a data-loss or corruption bug is found:
 5. Fix, test the migration, and ship a patch.
 6. Write a short post-mortem: cause, impact, fix, prevention.
 
-Keep a DB backup before migrations; keep exports until the user clears them; never delete originals.
+Keep a DB backup before migrations; keep exports until the user clears them; never delete originals without an explicit, clearly worded confirmation.
 
 ---
 
@@ -467,12 +468,12 @@ Keep a DB backup before migrations; keep exports until the user clears them; nev
 
 These must always hold:
 
-1. A source file is never modified or deleted by the app.
+1. A file on the camera, on the card, or in Photos is never modified or deleted by the app.
 2. An edit is either fully saved or not saved; never half-saved.
 3. An export is either complete and verified or absent; never a partial file presented as ready.
 4. An import is idempotent: re-running it does not duplicate assets.
 5. A crash never corrupts the database; at worst it loses the last transaction.
-6. A referenced project clearly communicates when originals are offline.
+6. A finished import never depends on the camera or card again.
 7. A failed operation always leaves the previous good state intact.
 
 If a feature cannot preserve these invariants, it is not ready.

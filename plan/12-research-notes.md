@@ -1,6 +1,6 @@
 # 12 — Research Notes
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 These are the facts that shape the plan, with sources and confidence. "Verified" means a primary source (Sony, Apple, Canon, the project’s own docs) states it. "Secondary" means a reputable third party or community source. "To verify" means we need to test it on the actual hardware.
 
@@ -17,7 +17,7 @@ These are facts from you, not research claims:
 - Agent tooling: Claude Code with a paid subscription (limited usage) and a local Qwen4 model with a limited context window; other open-weight models may be used for drafts/experiments.
 - Review time is currently unknown; the schedule needs a two-week calibration before it can be trusted.
 - Parallel worktrees are a possible later optimization, not a current setup.
-- Cameras: Sony RX100 VII A, A6400, occasional A6000.
+- Cameras: Sony RX100 VII A (most used), A6400, occasional A6000.
 - RAW+JPEG with Veres Deni Alex-style Picture Profile recipes.
 
 **Implications:** optimize the MVP for these two devices; skip older-device compatibility work until/unless the App Store release happens; the iPad is the primary editing device; the iPhone is the primary capture/share device. The agent-first build needs the repo contract in [14-ai-agent-development.md](14-ai-agent-development.md), plus model routing and a capacity calibration because the tooling is usage/context-limited and review time is unknown.
@@ -39,7 +39,7 @@ Sources:
 - Sony, DSC-RX100M7A Help Guide, "Send to Smartphone Func.: Send to Smartphone": https://helpguide.sony.net/dsc/2410/v1/en/contents/0703B_transfer_smartphone.html
 - Sony Canada, "Which file formats are supported by the Imaging Edge Mobile app for transfer?": https://www.sony.ca/en/electronics/support/compact-cameras-dsc-rx-series/dsc-rx100m7g/articles/00020267
 
-**Implication:** wireless RAW ingest is not available for these bodies through Sony's app. The product must treat SD/Photos as the RAW path.
+**Implication:** this mode never delivers RAW. RAW needs a cable, a card reader, or the separate "Send to Computer" mode (§1.6).
 
 ### 1.2 Creators' App compatibility
 
@@ -75,9 +75,25 @@ Sources:
 
 ### 1.5 RX100 VII A
 
-**Secondary.** The RX100M7A appears to be an RX100 VII variant with a different USB/charging arrangement (external battery/charging changes). For this project, treat it as an RX100 VII for RAW/JPEG behavior; Apple lists both "RX100 VII" and "RX100 VII A."
+**Secondary.** The RX100M7A appears to be an RX100 VII variant with a different charging arrangement (external charger). **Verified (Sony):** it has a [micro-USB, USB 2.0 port and 2.4 GHz Wi-Fi](https://helpguide.sony.net/dsc/2410/v1/en/contents/1008_specifications_CX64210.html). For this project, treat it as an RX100 VII for RAW/JPEG behavior; Apple lists both "RX100 VII" and "RX100 VII A."
 
 **To verify:** confirm the exact model string in EXIF and that Apple's RAW decoder handles its ARW files.
+
+### 1.6 "Send to Computer" is a different mode, and may carry RAW
+
+Added 2026-12-26. Nothing in this section has been tested on your cameras.
+
+- **Verified (Sony menu lists):** "Send to Computer" is in the Network menu of the [A6400](https://helpguide.sony.net/ilc/1810/v1/en/contents/TP0002264729.html) and the [RX100 VII](https://helpguide.sony.net/dsc/1920/v1/en/index.html). It is not listed for the [A6400A](https://helpguide.sony.net/ilc/2450/v1/en/index.html) or the [RX100 VII A](https://helpguide.sony.net/dsc/2410/v1/en/index.html). Sony's pages do not say whether RAW is sent.
+- **Secondary:** [RawShare](https://play.google.com/store/apps/details?id=io.rawshare&hl=en_US) (Android) lists the A6400 as verified for RAW and JPEG over this mode. [camera-wifi-transfer](https://github.com/dykomenko/camera-wifi-transfer) (GPL-3.0) reports ARW downloads from an A6500. [SonyWirelessTransfer](https://github.com/mathewvarghesemanu/SonyWirelessTransfer) (Swift, Mac, MIT) was tested by its author on an A6400 and pairs through `ImageCaptureCore`.
+- **Secondary, for "Send to Smartphone":** [ImagingEdge4Linux](https://github.com/schorschii/ImagingEdge4Linux) (GPL-3.0) lists the A6000, A6400, and RX100 VII as working, JPEG only, with original-size JPEGs unmodified. [almasony_transfer](https://github.com/aivinalex/almasony_transfer) (GPL-3.0) confirmed on an A6400 that RAW is not offered.
+
+### 1.7 Connected cameras and storage on iOS
+
+Added 2026-12-26.
+
+- **Verified (Apple):** [`ICDeviceBrowser`](https://developer.apple.com/documentation/imagecapturecore/icdevicebrowser) is available from iOS 13. [`BGContinuedProcessingTask`](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtask) is available from iOS 26, continues work the user started, and can be terminated by the system.
+- **Secondary:** a developer got an [empty file list](https://developer.apple.com/forums/thread/763676) from a Sony A7R IV on iPhone and Mac (September 2024, no solution posted). Another reported that a [bookmark to an external drive failed](https://developer.apple.com/forums/thread/750286) after it was disconnected or the device restarted; Apple's engineer knew no better approach (April 2024). Background tasks were [reported to stop](https://developer.apple.com/forums/thread/796138) on a locked device, with Apple saying a fix should be in iOS 26.1 and a later report disagreeing.
+- **Verified (Apple engineer):** [network discovery by multicast](https://developer.apple.com/forums/thread/838025) needs an entitlement Apple must approve.
 
 ---
 
@@ -270,7 +286,7 @@ These are deliberately unresolved until tested:
 1. Your exact A6400/RX100 VII firmware FTP menus (expect none).
 2. Whether Photos imports your RAW+JPEG pairs as one asset or two on your iOS version.
 3. iCloud RAW download time/size for a 300-photo event.
-4. Card reader stability on the iPhone 16 Pro and iPad Pro M1 under sustained import.
+4. Cable and card reader behavior on the iPhone 16 Pro and iPad Pro M1; see the test list in [05-import-transfer-storage.md](05-import-transfer-storage.md) §11.
 5. `CIRAWFilter` output for your ARW files across iOS 26/27; decoder version behavior.
 6. Match quality on your actual recipes, especially DRO on/off and B&W.
 7. Performance on the iPhone 16 Pro and iPad Pro M1 (fit/apply/export).

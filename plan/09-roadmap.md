@@ -1,6 +1,6 @@
 # 09 — Roadmap
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 This is a personal-first build with AI agents writing most of the code. The schedule is therefore gated less by typing and more by:
 
@@ -42,7 +42,7 @@ The hours below are **human hours** (direction, review, device testing, color ju
 |---|---|---|
 | Repo/AGENTS.md/CI/TestFlight | 30–50 | One-time plumbing; agents help, you sign/install |
 | Data model, DB, migrations | 50–80 | Includes migration tests |
-| Ingest/pairing/import journal | 100–150 | The most underestimated area |
+| Ingest/pairing/resume | 100–150 | The most underestimated area |
 | Match engine (port + tune) | 120–180 | Includes golden-set evaluation |
 | Editor UI + render pipeline | 150–220 | Preview, sliders, crop, undo |
 | Export/share/watermark/outbox | 80–120 | Includes metadata/verification |
@@ -117,8 +117,9 @@ Prove the three assumptions that can kill the project, make the repo agent-ready
 
 **Ingest spike**
 
-- Test SD import into Photos and Files on both devices; verify RAW+JPEG pairing and iCloud behavior.
-- Confirm what Imaging Edge Mobile actually sends.
+- Work through the hardware test list in [05-import-transfer-storage.md](05-import-transfer-storage.md) §11: cable and card reader, both devices.
+- Decide whether plug-in import works through `ImageCaptureCore` or needs the folder picker.
+- Test with the RX100 VII A first; it is the most used camera.
 - Test one reader under sustained load.
 
 **Print spike**
@@ -148,7 +149,7 @@ Prove the three assumptions that can kill the project, make the repo agent-ready
 
 - Match mean ΔE00 < 3 on at least 70% of pairs, with a clear path to < 2.5.
 - Fit time < 4 s per 24 MP pair on the target devices.
-- SD import works with your card/reader on both devices.
+- Import works with your cable and card reader on both devices.
 - The zine folds correctly from the template.
 - An agent can complete one small task under the `ponytail` rules with tests and a reviewable diff.
 - You have at least one measured task’s human time (brief/review/device) and a two-week log started.
@@ -169,14 +170,12 @@ A usable project shell that can import, pair, and display a shoot reliably.
 - Xcode project, Swift packages, CI, TestFlight/Ad Hoc pipeline.
 - SQLite/GRDB schema, migrations, repositories.
 - Projects list, create/open/rename/archive.
-- Import from Files/SD folder:
-  - scan, metadata, SHA-256, pair, dedupe, copy/reference, journal, resume.
-- Import from Photos:
-  - `PHAssetResource` RAW/JPEG retrieval, iCloud download, progress.
+- Import from the camera by cable or from a card reader, with the folder picker as fallback:
+  - scan, metadata, pair, dedupe, copy JPEGs then RAWs, verify, resume.
 - Thumbnails/proxies; grid; filters; selection.
-- Storage dashboard; offline state.
+- Storage dashboard; import paused/resume state.
 - Basic diagnostics/logging.
-- Agent tasks: pairing, journal, metadata, proxy generation, repository tests.
+- Agent tasks: pairing, import records, metadata, proxy generation, repository tests.
 
 ### Exit criteria
 
@@ -323,7 +322,7 @@ Only after the MVP is trusted.
 - iCloud sync of edits/recipes (not originals).
 - Project bundle import/export across devices.
 - Local web gallery.
-- FTP ingest for a future body.
+- Wireless import: Sony "Send to Smartphone" (JPEG).
 - Culling/ratings, face-aware crop, duplicate detection.
 - iPad multi-window, keyboard shortcuts.
 - Shortcuts/Action extension.
@@ -424,10 +423,10 @@ For personal use, TestFlight or an unlisted app is enough. If you want friends t
 
 ### Epic: Ingest
 
-- As a user, I can import a card folder and see pairs, unpaired files, and duplicates before committing.
+- As a user, I can connect my camera or card and see pairs, unpaired files, and duplicates before committing.
 - As a user, I can resume an interrupted import without duplicates.
-- As a user, I can import from Photos and get the RAW, not just the JPEG.
-- As a user, I can reference originals or copy them into the project.
+- As a user, I can browse and share JPEGs while the RAWs are still copying.
+- As a user, I can unplug the camera and format the card without breaking my project.
 
 ### Epic: Match
 
@@ -472,7 +471,7 @@ For personal use, TestFlight or an unlisted app is enough. If you want friends t
 | G-2 | Have you measured two weeks of real review/device hours? | Do not commit to a calendar date; keep scope flexible and reforecast after Phase 1. |
 | G-1 | Can the agent loop produce a tested, reviewable, ponytail-compliant diff from the contract? | Fix `AGENTS.md`/task size/CI before building more. |
 | G0 | Is the match good enough? | Pivot to recipe/parametric; reconsider scope. |
-| G1 | Is ingest reliable on both devices? | Change card reader; add Photos-first; delay. |
+| G1 | Is ingest reliable on both devices? | Change reader or cable; use the folder picker; bring Photos import forward; delay. |
 | G2 | Is the editor fast enough? | Lower preview resolution; simplify tools; optimize. |
 | G3 | Is sharing actually faster? | Cut steps; default preset; measure with a stopwatch. |
 | G4 | Is it reliable enough for a real event? | Extend hardening; add tests; don't ship. |
@@ -484,7 +483,7 @@ For personal use, TestFlight or an unlisted app is enough. If you want friends t
 ## 16. What could compress the schedule
 
 - Use LUTzy’s extractor as-is (MIT) and defer the parametric fit.
-- Start with Files-only ingest; add Photos in v1.1.
+- Start with the folder picker only; add plug-in import once it is proven. (Photos already moved to v1.1, D-026.)
 - Ship JPEG-only share passthrough before full RAW rendering.
 - Use system share sheet only; skip Shared Albums/local gallery.
 - Use a simple 17³ LUT and bin+fill; skip lattice regression.
@@ -513,7 +512,7 @@ For personal use, TestFlight or an unlisted app is enough. If you want friends t
 
 Call it **0.1 “Match”**:
 
-- Import from card/Photos.
+- Import by cable or card reader.
 - Pair.
 - Match + strength + quality.
 - Six light controls + crop/rotate/straighten/flip + thirds/Fibonacci guides.

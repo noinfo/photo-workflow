@@ -1,6 +1,6 @@
 # 13 — Glossary
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 Terms used across the plan. Keep definitions short and practical.
 
@@ -39,6 +39,8 @@ Terms used across the plan. Keep definitions short and practical.
 **Imaging Edge Mobile** — Sony's older phone app, used by the A6400/RX100 VII. Transfers JPEG only; RAW is converted.
 
 **Creators' App** — Sony's newer phone app. Supports RAW on newer bodies, but not the A6400/RX100 VII.
+
+**Send to Computer** — A separate Sony Wi-Fi mode meant for desktop software. Reported to send RAW from the A6400; not in the RX100 VII A or A6400A menu.
 
 **FTP transfer** — A camera-to-server upload feature on some Sony bodies. Not available on the A6400/RX100 VII (verify).
 
@@ -124,7 +126,9 @@ Terms used across the plan. Keep definitions short and practical.
 
 **`UIPrintInteractionController`** — The system print dialog/AirPrint.
 
-**`BGProcessingTask`** — Background task API for longer work. Not a guarantee of unlimited time.
+**`BGContinuedProcessingTask`** — iOS 26 API that lets work the user started continue in the background. Not a guarantee of unlimited time.
+
+**`ImageCaptureCore`** — Apple's framework for finding and reading connected cameras and cards.
 
 ---
 
@@ -170,7 +174,7 @@ Terms used across the plan. Keep definitions short and practical.
 
 **Thumbnail** — A tiny image for grids. Cheap to keep.
 
-**Content hash** — A SHA-256 fingerprint of a file. Used for dedupe and relinking.
+**Content hash** — A SHA-256 fingerprint of a file. Used for dedupe and to verify copies.
 
 **Non-destructive editing** — Storing adjustments separately from the original pixels; the original is never modified.
 

@@ -1,6 +1,6 @@
 # 06 — Editing UX
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 The interface should feel like a camera accessory: immediate, quiet, and predictable. The user should not need to understand color science to get a good result.
 
@@ -76,18 +76,18 @@ Navigation:
 - Large cover thumbnails, project name, pair count, last edited, camera badges.
 - "+ Import" is always visible.
 - Long-press: rename, duplicate, archive, export bundle, delete.
-- Swipe: archive/delete (with confirmation; originals untouched).
-- Empty state: "Bring in a shoot" with "Import from card" and "Import from Photos".
+- Swipe: archive/delete (the confirmation says the app's copies are deleted and offers an export; the camera and card are untouched).
+- Empty state: "Connect your camera or card reader" with "Choose a folder" as the fallback.
 
 ### 3.2 Import review
 
 A sheet, not a full screen:
 
 ```
-Import 90 items
-84 RAW+JPEG · 3 RAW only · 1 JPEG only · 2 duplicates
-Destination: New project “Harbor walk”
-Storage: (•) Reference  ( ) Copy into project
+84 new pairs · 3 RAW only · 1 JPEG only
+212 already imported · 6 videos ignored
+Add to: New project “Harbor walk”  [Change]
+Needs 2.9 GB · 41 GB free
 [Show details]                 [Import]
 ```
 
@@ -276,7 +276,7 @@ A horizontal preview of the first 3–5 exports, the preset summary, and a singl
 
 ### 3.13 Settings
 
-- Import: auto-match on import, default storage mode, duplicate policy.
+- Import: auto-match on import.
 - Storage: usage, clear cache, clear shared exports, project bundles.
 - Appearance: system/light/dark.
 - Diagnostics: export logs, crash reports opt-in.
@@ -374,8 +374,8 @@ Avoid hidden gestures that conflict with system navigation. Every gesture has a 
 
 ```
 No photos yet
-Import a card or choose from Photos.
-[Import from card]  [Import from Photos]
+Connect your camera or card reader.
+[Choose a folder instead]
 ```
 
 ### No pairs
@@ -403,12 +403,12 @@ Try a different reference frame or a recipe.
 [Use recipe]  [Edit manually]
 ```
 
-### Offline originals
+### Import interrupted
 
 ```
-Originals are on the card
-Reconnect the card to export full resolution. Previews and edits are safe.
-[Reconnect]
+Import paused
+Reconnect the camera or card to continue. 84 photos are already here.
+[Resume]
 ```
 
 ### Export failed
@@ -448,7 +448,7 @@ Goal: first import in under 2 minutes without documentation.
 
 1. **Welcome:** one sentence: "Match your Sony RAWs to the film look your camera already made."
 2. **Photo access:** explain why; request; handle limited.
-3. **Import:** "Plug in a card reader" with a simple diagram; or "Choose from Photos".
+3. **Import:** "Connect your camera or card reader" with a simple diagram; folder picker as fallback.
 4. **First project:** name it; import 5–10 photos.
 5. **First match:** show a before/after; tap Match; explain the quality badge.
 6. **First share:** select 3; show the Event preset; share.

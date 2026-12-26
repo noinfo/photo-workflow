@@ -1,6 +1,6 @@
 # 01 — Vision and Scope
 
-Status: Draft v0.5 · 2026-12-22
+Status: Draft v0.6 · 2026-12-26
 
 ---
 
@@ -42,7 +42,7 @@ This is the product's reason to exist. Everything else — import, editing, shar
 
 You.
 
-- Shoots Sony RX100 VII A and A6400, occasionally A6000.
+- Shoots mostly the Sony RX100 VII A, also the A6400, occasionally the A6000.
 - Shoots RAW+JPEG because the JPEG has the film recipe and the RAW is the safety net.
 - Uses Veres Deni Alex-style Picture Profile recipes.
 - Works on an iPhone 16 Pro and an iPad Pro 12.9" (M1), not always at a desk.
@@ -113,7 +113,7 @@ These are tie-breakers for design and engineering decisions.
 ### MVP (must ship)
 
 - iPhone + iPad app, optimized for iPhone 16 Pro and iPad Pro 12.9" (M1).
-- Import from Files/SD folder and Photos.
+- Import from the camera by USB cable or from a card reader; copies everything, JPEGs first.
 - Minimal first-run permissions/import guidance (not marketing onboarding).
 - RAW+JPEG pairing with confidence and manual fix.
 - Per-image match (one tap and batch), match strength, quality indicator.
@@ -138,7 +138,7 @@ These are tie-breakers for design and engineering decisions.
 - Canon Selphy 4x6 printing.
 - A4 8-page zine layout and PDF export.
 - Local web gallery for mixed-device sharing.
-- Wireless ingest via camera FTP (only if a supported body is added).
+- Wireless import: Sony "Send to Smartphone" (JPEG), with "Send to Computer" (RAW, not on the RX100 VII A) parked.
 - Culling/rating, face-aware crop, duplicate detection.
 - Shortcuts/Action extension, drag-and-drop from other apps.
 - Public App Store distribution, onboarding, support, privacy policy.
@@ -201,9 +201,9 @@ These are tie-breakers for design and engineering decisions.
 - The A6400 and RX100 VII are not on Sony's Creators' App compatibility list; they use Imaging Edge Mobile.
 - Imaging Edge Mobile converts RAW to JPEG when sending. With RAW+JPEG, only the JPEG is sent.
 - Neither body appears to have built-in stills FTP (verify on your firmware; public compatibility lists say no).
-- Therefore wireless RAW ingest is not available through Sony's apps. The reliable path is a card reader or cable to Photos/Files.
+- Therefore RAW needs a cable or card reader in version 1. Sony's separate "Send to Computer" mode reportedly sends RAW from the A6400, but it is not in the RX100 VII A's menu. See [05-import-transfer-storage.md](05-import-transfer-storage.md) §8.
 
-This is a constraint, not a design choice. The product should make the SD path excellent and use wireless JPEG as a bonus when it helps.
+The product should make cable and reader import excellent, and add wireless later through the same import steps.
 
 ### Apple ecosystem
 
@@ -216,7 +216,7 @@ This is a constraint, not a design choice. The product should make the SD path e
 
 - Primary devices: iPhone 16 Pro and iPad Pro 12.9" (M1), both USB-C. Use a USB-C SD reader; the iPad's Thunderbolt/USB 4 port is the faster ingest path.
 - RAW files are large: ~20–30 MB per 24 MP ARW, plus ~5–10 MB JPEG. Storage planning matters, especially on a 128 GB iPad.
-- Background execution is limited; long exports need `BGProcessingTask` and clear foreground guidance.
+- Background execution is limited; long imports and exports need `BGContinuedProcessingTask` (iOS 26), resume, and clear foreground guidance.
 - Older iPhones/iPads are only a concern if the App Store release happens; the personal build targets the two devices above.
 
 ### Build model
@@ -240,11 +240,11 @@ This is a constraint, not a design choice. The product should make the SD path e
 A good session:
 
 1. You come back from a walk with 60 RAW+JPEG pairs.
-2. You plug the card into the iPad, tap "Import", and see 60 paired tiles in 20 seconds.
+2. You plug the camera or card into the iPad, tap "Import", and the first JPEGs appear within seconds while the RAWs follow.
 3. You tap "Match all". The app matches 60 pairs in under two minutes, flags three low-confidence pairs, and shows the rest as ready.
 4. You fix two exposures, crop one, and leave the rest alone.
 5. You select 12, choose "Event share", check the watermark, and AirDrop them.
-6. You close the iPad. The project is saved; the originals are still on the card and in Photos; the edits are in the project bundle.
+6. You close the iPad. The project is saved; the originals are copied to the iPad and still on the card; the edits are in the project bundle.
 
 A bad session:
 
@@ -271,7 +271,7 @@ For Sony photographers who shoot RAW+JPEG with in-camera film recipes, Pocket Da
 - If Apple's RAW decoder for these cameras is poor or changes destructively across OS updates, consider a bundled RAW decoder (e.g., LibRaw) and a longer schedule.
 - If the App Store release becomes the goal, add onboarding, support, privacy, pricing, a broader device/test matrix, and review prep; budget roughly 4–8 weeks and a support burden.
 - If the AI-agent loop cannot produce mergeable, tested code after two iterations (vague diffs, repeated regressions, invented APIs), slow down and tighten the specs rather than adding more agents.
-- If wireless RAW becomes a hard requirement, the practical options are a newer Sony body with Creators' App RAW support, a body with FTP, or a custom tethering solution. None is a small app feature.
+- If wireless RAW becomes a hard requirement for every camera, the RX100 VII A cannot meet it with the modes known today; the options are a different body or a cable.
 
 ---
 

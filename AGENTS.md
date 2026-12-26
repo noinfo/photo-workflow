@@ -78,7 +78,7 @@ Use a simulator for layout/logic. Use the iPhone 16 Pro and iPad Pro 12.9" M1 fo
 ## Modules (planned)
 
 - `Core`: models, SQLite/GRDB, files, logging. No Core Image, no SwiftUI.
-- `Ingest`: folder/PhotoKit scanning, pairing, import journal. No rendering.
+- `Ingest`: import sources (connected camera/card reader, folder), pairing, verified copy, resume. No rendering.
 - `Imaging`: `CIRAWFilter`, LUT fit/apply, color math. No UI.
 - `Editor`: edit stack, preview/full render. Calls `Imaging`.
 - `Export`: presets, resize, watermark, metadata, outbox.
@@ -145,7 +145,7 @@ Levels: `lite`, `full` (default), `ultra`. Use `ultra` only when the request its
 ## Current bootstrap (Phase 0)
 
 - Match spike: 10–20 RAW+JPEG pairs per camera, ΔE00 + visual check.
-- Ingest spike: real card, Photos/Files, both devices.
+- Ingest spike: `plan/05-import-transfer-storage.md` §11 — cable and card reader, both devices.
 - Print spike: Selphy 4x6, A4 zine fold.
 - Agent spike: one small task with tests, command output, and a reviewable diff.
 - Capacity log: two weeks of brief/review/device/color/rework minutes.
