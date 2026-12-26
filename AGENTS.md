@@ -2,7 +2,7 @@
 
 Pocket Darkroom: a Sony RAW+JPEG match + share workflow for iPhone/iPad.
 
-- Current phase: 0 (de-risk + agent setup). No app target yet.
+- Current phase: 0 (de-risk + agent setup). No app target yet; the match test tool is in `tools/match-spike` (`swift test` there).
 - Start here: README.md; plan docs live in plan/.
 - Project shape: personal-first; optional App Store release later.
 - Current agent stack: Claude Code (paid, limited usage) for hard reasoning/review; local Qwen4 (limited context) for small, well-scoped tasks; open-weight models for drafts/experiments.

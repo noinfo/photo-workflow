@@ -1,0 +1,7 @@
+.build/
+match-results/
+# The repository is public: no photos in here.
+*.ARW
+*.arw
+*.JPG
+*.jpg
