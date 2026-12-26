@@ -84,9 +84,9 @@ Statuses: Proposed / Accepted / Superseded.
 | D-021 | Include crop/rotate/straighten/flip and rule-of-thirds + Fibonacci-spiral guides in the MVP editor | Accepted | The user asked for these as basic editing tools; they are composition-critical, not advanced effects. | 2026-12-22 |
 | D-022 | Every import copies all originals to the device, JPEGs first, then RAWs; no "leave on card" mode | Accepted | Chosen by the user. Survives an unplugged or formatted card; works the same for cable, reader, and wireless. | 2026-12-26 |
 | D-023 | Version 1 imports by USB cable or card reader with as few steps as possible; wireless follows later through the same source contract | Accepted | Chosen by the user. RAW needs a cable or reader on most of the cameras; planning for wireless now keeps it cheap. | 2026-12-26 |
-| D-024 | Pair automatically only when name, camera, and capture time agree; otherwise ask | Proposed | Removes the 10-second rule that contradicted "never pair across capture times"; safe for bursts. | 2026-12-26 |
-| D-025 | Quick duplicate check before copying, full SHA-256 while copying; import progress lives only in the database | Proposed | The review sheet appears without reading every file; no second record that can disagree. | 2026-12-26 |
-| D-026 | Import from Apple Photos moves from the MVP to v1.1 | Proposed | The user imports by cable or reader; saves MVP time. | 2026-12-26 |
+| D-024 | Pair automatically only when name, camera, and capture time agree; otherwise ask | Accepted | Removes the 10-second rule that contradicted "never pair across capture times"; safe for bursts. | 2026-12-26 |
+| D-025 | Quick duplicate check before copying, full SHA-256 while copying; import progress lives only in the database | Accepted | The review sheet appears without reading every file; no second record that can disagree. | 2026-12-26 |
+| D-026 | Import from Apple Photos moves from the MVP to v1.1 | Accepted | The user imports by cable or reader; saves MVP time. | 2026-12-26 |
 | D-027 | RX100 VII A is the reference camera for import; wireless means "Send to Smartphone" (JPEG), and "Send to Computer" (RAW) is parked | Accepted | It is the user's most used camera and does not offer "Send to Computer". | 2026-12-26 |
 | D-028 | JPEGs sent over Wi-Fi are joined automatically by their RAWs when the camera or card is next plugged in | Accepted | Chosen by the user. Fast sharing at the event without a second, separate library later. | 2026-12-26 |
 

@@ -152,9 +152,9 @@ A native iPhone/iPad app that does five things well:
 | D-021 | Include crop/rotate/straighten/flip and rule-of-thirds + Fibonacci-spiral guides in the MVP editor | Accepted |
 | D-022 | Every import copies all originals to the device, JPEGs first, then RAWs; no "leave on card" mode | Accepted |
 | D-023 | Version 1 imports by USB cable or card reader with as few steps as possible; wireless follows later through the same source contract | Accepted |
-| D-024 | Pair automatically only when name, camera, and capture time agree; otherwise ask | Proposed |
-| D-025 | Quick duplicate check before copying, full SHA-256 while copying; import progress lives only in the database | Proposed |
-| D-026 | Import from Apple Photos moves from the MVP to v1.1 | Proposed |
+| D-024 | Pair automatically only when name, camera, and capture time agree; otherwise ask | Accepted |
+| D-025 | Quick duplicate check before copying, full SHA-256 while copying; import progress lives only in the database | Accepted |
+| D-026 | Import from Apple Photos moves from the MVP to v1.1 | Accepted |
 | D-027 | RX100 VII A is the reference camera for import; wireless means "Send to Smartphone" (JPEG), and "Send to Computer" (RAW) is parked | Accepted |
 | D-028 | JPEGs sent over Wi-Fi are joined automatically by their RAWs when the camera or card is next plugged in | Accepted |
 

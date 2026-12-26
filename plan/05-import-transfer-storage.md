@@ -16,9 +16,9 @@ The match engine is worthless if the files cannot get onto the device reliably. 
 | Sources in version 1 | Camera on a USB cable, or a card reader. | D-023 |
 | Wireless | Later, but the design leaves room for it now. | D-023 |
 | Wi-Fi first, RAWs on plug-in | JPEGs sent over Wi-Fi are joined by their RAWs at the next cable or card import. | D-028 |
-| Automatic pairing | Only when name, camera, and capture time all agree. Otherwise ask. | D-024 (proposed) |
-| Duplicates and resume | Quick check before copying, full check while copying; progress lives only in the database. | D-025 (proposed) |
-| Import from Apple Photos | Moves to v1.1. | D-026 (proposed) |
+| Automatic pairing | Only when name, camera, and capture time all agree. Otherwise ask. | D-024 |
+| Duplicates and resume | Quick check before copying, full check while copying; progress lives only in the database. | D-025 |
+| Import from Apple Photos | Moves to v1.1. | D-026 |
 | Reference camera | RX100 VII A. Wireless RAW is parked because it does not offer it. | D-027 |
 
 **Why copy.** iOS may not let the app reopen a card after it is unplugged: a developer reported exactly this for an external drive, and Apple's engineer knew no better approach ([forum thread](https://developer.apple.com/forums/thread/750286)). Formatting the card would also leave edits without their RAWs. A camera on a cable or over Wi-Fi may offer no lasting file location to point back to at all.
