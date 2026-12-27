@@ -4,6 +4,9 @@ import CoreImage.CIFilterBuiltins
 import Foundation
 
 public let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+/// Fit and apply happen here: vivid reds and greens in a RAW lie outside sRGB and would all
+/// be cut to the same color before the match could tell them apart.
+public let matchSpace = CGColorSpace(name: CGColorSpace.displayP3)!
 
 /// The one neutral RAW decode. Fit and apply must both start from this image.
 public func neutralRAW(_ url: URL) throws -> (image: CIImage, decoder: String) {
@@ -60,22 +63,39 @@ public func resized(_ image: CIImage, width: Int, height: Int) -> CIImage {
     return filter.outputImage!.cropped(to: bounds)
 }
 
-func pixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> PixelImage {
+public func pixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> PixelImage {
     var rgba = [UInt8](repeating: 0, count: width * height * 4)
     context.render(
         resized(image, width: width, height: height), toBitmap: &rgba, rowBytes: width * 4,
-        bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBA8, colorSpace: sRGB
+        bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBA8, colorSpace: matchSpace
     )
     return PixelImage(width: width, height: height, rgba: rgba)
 }
 
-/// Applies the cube on the GPU, in the encoded sRGB space it was fitted in.
+public func ciImage(_ image: PixelImage) -> CIImage {
+    CIImage(
+        bitmapData: Data(image.rgba), bytesPerRow: image.width * 4,
+        size: CGSize(width: image.width, height: image.height), format: .RGBA8, colorSpace: matchSpace
+    )
+}
+
+/// The full match at full size: color on the GPU, then detail.
+/// shortcut: detail runs on the CPU in 8 bits, move it to the GPU for the app.
+public func matchedImage(_ result: MatchResult, raw: CIImage, context: CIContext) -> CIImage {
+    let color = applying(result.lut, to: raw)
+    let bitmap = pixels(
+        color, width: Int(raw.extent.width.rounded()), height: Int(raw.extent.height.rounded()), context: context
+    )
+    return ciImage(result.detail.apply(to: bitmap))
+}
+
+/// Applies the cube on the GPU, in the encoded space it was fitted in.
 public func applying(_ lut: LUT3D, to image: CIImage) -> CIImage {
     let filter = CIFilter.colorCubeWithColorSpace()
     filter.inputImage = image
     filter.cubeDimension = Float(lut.size)
     filter.cubeData = lut.values.map { SIMD4<Float>($0, 1) }.withUnsafeBytes { Data($0) }
-    filter.colorSpace = sRGB
+    filter.colorSpace = matchSpace
     return filter.outputImage!
 }
 #endif

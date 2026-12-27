@@ -22,6 +22,15 @@ func write(_ image: CIImage, _ name: String, _ context: CIContext) throws {
     )
 }
 
+func sideBySide(_ images: [CIImage]) -> CIImage {
+    var row = CIImage.empty()
+    for image in images {
+        let x = row.extent.isEmpty ? 0 : row.extent.maxX
+        row = image.transformed(by: .init(translationX: x, y: 0)).composited(over: row)
+    }
+    return row
+}
+
 func text(_ value: Double, _ digits: Int = 2) -> String { String(format: "%.\(digits)f", value) }
 
 do {
@@ -52,30 +61,42 @@ do {
                 let result = try match(raw: raw, jpeg: jpeg, context: context)
                 let seconds = (ContinuousClock.now - start) / .seconds(1)
 
-                let matched = applying(result.lut, to: raw)
+                let matched = matchedImage(result, raw: raw, context: context)
                 try write(matched, "\(name)-matched.jpg", context)
                 // Left to right: RAW without match, matched RAW, camera JPEG.
                 let height = 1200
                 let width = Int((jpeg.extent.width / jpeg.extent.height * CGFloat(height)).rounded())
-                let row = [raw, matched, jpeg].enumerated().map { i, image in
-                    resized(image, width: width, height: height)
-                        .transformed(by: .init(translationX: CGFloat(i * width), y: 0))
-                }
-                try write(row[0].composited(over: row[1]).composited(over: row[2]), "\(name)-compare.jpg", context)
+                try write(sideBySide([raw, matched, jpeg].map {
+                    resized($0, width: width, height: height)
+                }), "\(name)-compare.jpg", context)
+                // The same at 100%, from the center, to judge detail.
+                let fullWidth = Int(jpeg.extent.width), fullHeight = Int(jpeg.extent.height)
+                let side = min(1000, fullWidth, fullHeight)
+                let center = CGRect(x: (fullWidth - side) / 2, y: (fullHeight - side) / 2, width: side, height: side)
+                try write(sideBySide([raw, matched, jpeg].map {
+                    let crop = resized($0, width: fullWidth, height: fullHeight).cropped(to: center)
+                    return crop.transformed(by: .init(translationX: -center.minX, y: -center.minY))
+                }), "\(name)-detail.jpg", context)
 
                 means.append(result.error.mean)
-                rows.append("| " + [
-                    name, result.quality, text(result.error.mean), text(result.error.p95),
-                    text(result.errorBefore.mean), text(result.errorWholeFrame.mean),
-                    text(result.errorWithoutTexture.mean), text(result.errorWithoutTexture.p95),
-                    text(result.coverage * 100, 1) + "%", text(result.usable * 100, 0) + "%",
-                    text(result.alignment, 3), text(seconds, 1),
-                    (jpeg.colorSpace?.name as String?) ?? "none", decoder, "",
-                ].joined(separator: " | ") + " |")
+                var shadows = "none"
+                if let dark = result.shadows {
+                    let sign = dark.lightness >= 0 ? "+" : ""
+                    shadows = text(dark.error.mean) + " (L " + sign + text(dark.lightness, 1) + ")"
+                }
+                let detail = text(Double(result.detail.fine), 1) + "x / " + text(Double(result.detail.medium), 1) + "x"
+                let colorSpace = (jpeg.colorSpace?.name as String?) ?? "none"
+                var cells: [String] = [name, result.quality]
+                cells += [text(result.error.mean), text(result.error.p95), text(result.errorBefore.mean)]
+                cells += [text(result.errorWithoutTexture.mean), text(result.errorWithoutTexture.p95)]
+                cells += [shadows, text(result.localLightness, 1), detail]
+                cells += [text(result.coverage * 100, 1) + "%", text(result.usable * 100, 0) + "%"]
+                cells += [text(result.alignment, 3), text(seconds, 1), colorSpace, decoder, ""]
+                rows.append("| " + cells.joined(separator: " | ") + " |")
                 print("\(name): \(result.quality), mean \(text(result.error.mean)), p95 \(text(result.error.p95)), \(text(seconds, 1)) s")
             } catch {
                 failures += 1
-                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 13))
+                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 15))
                 print("\(name): failed, \(error)")
             }
         }
@@ -93,12 +114,15 @@ do {
     \(summary)
 
     Mean and p95 are CIEDE2000 on held-out smooth, unclipped areas. "Before" is the same without the match.
-    "Whole frame" includes edges and clipped areas. "No texture" also covers the whole frame, but compares
-    small averaged tiles, so it shows wrong color and mostly ignores sharpening and noise. Seconds cover decoding and fitting. Fill in the last
+    "No texture" covers the whole frame by comparing small averaged tiles, so it shows wrong color in detailed
+    and clipped areas too, and mostly ignores sharpening and noise. "Shadows" is the same for dark tiles, with
+    how much too light (+) or dark (-) they are. "Uneven L" is how far brightness is off by area; the camera's
+    DRO shows up here. "Detail" is how much fine detail / local contrast was added to equal the JPEG. Seconds cover decoding and fitting. Fill in the last
     column after looking at the compare images (left to right: RAW without match, matched RAW, camera JPEG).
+    The detail images show the center at 100%.
 
-    | Photo | Quality | Mean | p95 | Before | Whole frame | No texture | No texture p95 | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
-    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
     \(rows.joined(separator: "\n"))
 
     """

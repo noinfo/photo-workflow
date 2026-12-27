@@ -14,6 +14,7 @@ The folder must hold the pairs directly, with matching names (`DSC01234.ARW` and
 
 - `report.md`: color difference, coverage and timing per pair, and how many pairs pass. The last column is for your own judgment.
 - `<name>-compare.jpg`: RAW without match, matched RAW, camera JPEG, side by side.
+- `<name>-detail.jpg`: the same three at 100%, from the center, to judge sharpness.
 - `<name>-matched.jpg`: the matched RAW at full size.
 
 This repository is public. Keep photos and results out of it; `.gitignore` here blocks the usual file types.
@@ -30,6 +31,8 @@ The tests use made-up images. They do not cover decoding a real ARW file, which 
 
 - The fit is the plan's option A (average per cell, then fill neighbors), written from the plan's description, with no LUTzy code. Empty cells fall back to a global color transform instead of identity, so black-and-white looks stay neutral in colors the photo did not contain.
 - "Excellent" needs more than 8% coverage, and the plan expects 2 to 5% from one photo. Expect "Good" as the best label in practice until the threshold is tuned.
-- The mean covers smooth, unclipped areas only. "Whole frame" also covers edges and clipped areas and will be higher.
-- "No texture" covers the whole frame too, but compares small averaged tiles. If it is close to the mean, the mean can be trusted for the detailed areas as well. If it is much higher, the color is wrong somewhere the fit could not sample.
+- The fit learns from small averages all over the frame, including textured, dark and vivid areas, and works in Display P3 because vivid RAW colors lie outside sRGB. The plan names sRGB for this; that needs a decision if the change holds up on real photos.
+- The mean covers smooth, unclipped areas only. "No texture" covers the whole frame by comparing small averaged tiles. If it is close to the mean, the mean can be trusted for the detailed areas as well. If it is much higher, the color is wrong in the detailed areas.
+- One color cube per photo cannot follow DRO, which brightens shadows by area. "Uneven L" and "Shadows" show how much is left over. For matching, the plan recommends DRO off.
+- Sharpness is added back afterwards, in the amount the JPEG has, up to three times. At high ISO that can also bring up noise.
 - Not included: lattice regression (option B), recipe profiles from several pairs, and iPhone/iPad timing.

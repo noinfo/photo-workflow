@@ -1,4 +1,4 @@
-/// A cube of encoded sRGB output colors. Red varies fastest, as Core Image expects.
+/// A cube of encoded output colors. Red varies fastest, as Core Image expects.
 public struct LUT3D: Sendable {
     public let size: Int
     public var values: [SIMD3<Float>]
@@ -22,28 +22,28 @@ public struct LUT3D: Sendable {
     }
 }
 
-/// Fits a cube to color pairs: a global affine transform first, then the average
+/// Fits a cube to weighted color pairs: a global affine transform first, then the average
 /// leftover error per cell, spread into neighboring empty cells. Cells far from any
 /// sample keep the affine result, so black-and-white looks stay neutral there too.
 /// Returns the cube and the fraction of cells that had samples of their own.
 public func fitLUT(
-    raw: [SIMD3<Float>], jpeg: [SIMD3<Float>], size: Int = 33, fillRounds: Int = 8
+    raw: [SIMD3<Float>], jpeg: [SIMD3<Float>], weights: [Float], size: Int = 33, fillRounds: Int = 8
 ) -> (lut: LUT3D, coverage: Double) {
-    precondition(raw.count == jpeg.count && !raw.isEmpty)
-    let affine = fitAffine(raw: raw, jpeg: jpeg)
+    precondition(raw.count == jpeg.count && raw.count == weights.count && !raw.isEmpty)
+    let affine = fitAffine(raw: raw, jpeg: jpeg, weights: weights)
     var lut = LUT3D(size: size, values: Array(repeating: .zero, count: size * size * size))
     var residual = lut.values
-    var counts = [Float](repeating: 0, count: residual.count)
+    var totals = [Float](repeating: 0, count: residual.count)
     let scale = Float(size - 1)
 
-    for (r, j) in zip(raw, jpeg) {
+    for (k, r) in raw.enumerated() {
         let n = (r * scale).rounded(.toNearestOrAwayFromZero)
         let i = lut.index(Int(n.x), Int(n.y), Int(n.z))
-        residual[i] += j - affine(r)
-        counts[i] += 1
+        residual[i] += (jpeg[k] - affine(r)) * weights[k]
+        totals[i] += weights[k]
     }
-    var known = counts.map { $0 > 0 }
-    for i in residual.indices where known[i] { residual[i] /= counts[i] }
+    var known = totals.map { $0 > 0 }
+    for i in residual.indices where known[i] { residual[i] /= totals[i] }
     let coverage = Double(known.count { $0 }) / Double(known.count)
 
     for _ in 0..<fillRounds {
@@ -74,17 +74,20 @@ public func fitLUT(
 
 /// Least squares for jpeg = M * (r, g, b, 1), pulled very slightly toward identity
 /// so that scenes with few colors still have a unique answer.
-private func fitAffine(raw: [SIMD3<Float>], jpeg: [SIMD3<Float>]) -> (SIMD3<Float>) -> SIMD3<Float> {
+private func fitAffine(
+    raw: [SIMD3<Float>], jpeg: [SIMD3<Float>], weights: [Float]
+) -> (SIMD3<Float>) -> SIMD3<Float> {
     // Rows of the augmented system [XtX | XtY]: 4 unknowns, 3 output channels.
     var m = Array(repeating: [Double](repeating: 0, count: 7), count: 4)
-    for (r, j) in zip(raw, jpeg) {
+    for (k, r) in raw.enumerated() {
+        let w = Double(weights[k]), j = jpeg[k]
         let x = [Double(r.x), Double(r.y), Double(r.z), 1]
         for a in 0..<4 {
-            for b in 0..<4 { m[a][b] += x[a] * x[b] }
-            for c in 0..<3 { m[a][4 + c] += x[a] * Double(j[c]) }
+            for b in 0..<4 { m[a][b] += w * x[a] * x[b] }
+            for c in 0..<3 { m[a][4 + c] += w * x[a] * Double(j[c]) }
         }
     }
-    let ridge = 1e-4 * Double(raw.count)
+    let ridge = 1e-4 * m[3][3]  // m[3][3] is the total weight
     for a in 0..<4 {
         m[a][a] += ridge
         if a < 3 { m[a][4 + a] += ridge }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Encoded sRGB (0...1) to CIE Lab, D65.
-public func labFromSRGB(_ c: SIMD3<Float>) -> SIMD3<Double> {
+/// Encoded Display P3 (0...1) to CIE Lab, D65.
+public func labFromP3(_ c: SIMD3<Float>) -> SIMD3<Double> {
     func linear(_ v: Float) -> Double {
         let v = Double(v)
         return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
@@ -10,9 +10,9 @@ public func labFromSRGB(_ c: SIMD3<Float>) -> SIMD3<Double> {
         t > 216.0 / 24389 ? cbrt(t) : (24389.0 / 27 * t + 16) / 116
     }
     let r = linear(c.x), g = linear(c.y), b = linear(c.z)
-    let x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047)
-    let y = f(0.2126729 * r + 0.7151522 * g + 0.0721750 * b)
-    let z = f((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883)
+    let x = f((0.4865709 * r + 0.2656677 * g + 0.1982173 * b) / 0.95047)
+    let y = f(0.2289746 * r + 0.6917385 * g + 0.0792869 * b)
+    let z = f((0.0451134 * g + 1.0439444 * b) / 1.08883)
     return SIMD3(116 * y - 16, 500 * (x - y), 200 * (y - z))
 }
 

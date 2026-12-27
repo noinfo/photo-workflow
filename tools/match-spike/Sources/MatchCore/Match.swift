@@ -1,4 +1,4 @@
-/// 8-bit encoded sRGB pixels, RGBA, rows top to bottom.
+/// 8-bit encoded Display P3 pixels, RGBA, rows top to bottom.
 public struct PixelImage: Sendable {
     public let width: Int
     public let height: Int
@@ -16,10 +16,7 @@ public struct PixelImage: Sendable {
         return SIMD3(Float(rgba[i]), Float(rgba[i + 1]), Float(rgba[i + 2])) / 255
     }
 
-    func luma(_ x: Int, _ y: Int) -> Float {
-        let c = color(x, y)
-        return 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
-    }
+    func luma(_ c: SIMD3<Float>) -> Float { 0.229 * c.x + 0.692 * c.y + 0.079 * c.z }
 }
 
 public enum MatchError: Error, Equatable, CustomStringConvertible {
@@ -49,19 +46,24 @@ public struct ColorError: Sendable {
 }
 
 public struct MatchResult: Sendable {
+    /// Fitted to the whole frame. The scores come from a fit that never saw the held-out blocks.
     public let lut: LUT3D
-    /// Held-out blocks, smooth unclipped pixels: the number the plan's targets use.
+    public let detail: DetailGain
+    /// Smooth, unclipped pixels: the number the plan's targets use.
     public let error: ColorError
     /// The same pixels without the match, for comparison.
     public let errorBefore: ColorError
-    /// Random pixels of the whole frame, including edges and clipped areas.
-    public let errorWholeFrame: ColorError
-    /// Average color of small tiles over the whole frame: texture, noise and sharpening
+    /// Average color of small tiles anywhere in the frame: texture, noise and sharpening
     /// mostly cancel out, while wrong color in detailed or clipped areas still shows.
     public let errorWithoutTexture: ColorError
+    /// The same for dark tiles only, and how much too light (+) or dark (-) they are. Nil without dark tiles.
+    public let shadows: (error: ColorError, lightness: Double)?
+    /// How far the lightness is off by area of the frame, in L units. One cube for the whole
+    /// frame cannot follow local processing in the camera, such as DRO, so that ends up here.
+    public let localLightness: Double
     /// Fraction of cube cells with samples of their own.
     public let coverage: Double
-    /// Fraction of the frame that was usable for fitting.
+    /// Fraction of the frame that is smooth and unclipped.
     public let usable: Double
     /// Correlation of the center patch, 1 is perfect.
     public let alignment: Double
@@ -80,69 +82,104 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
     precondition(raw.width == jpeg.width && raw.height == jpeg.height)
     let maxShift = 4
     let (dx, dy, alignment) = align(raw: raw, jpeg: jpeg, maxShift: maxShift)
+    let rawSums = AreaSums(raw), jpegSums = AreaSums(jpeg)
+    // Room for the shift plus the averaging window.
+    let border = maxShift + 3
+    let xs = border..<(jpeg.width - border), ys = border..<(jpeg.height - border)
     var random = SplitMix64(state: 1)
-
-    let mask = EdgeMask(jpeg)
-    let xs = maxShift..<(jpeg.width - maxShift), ys = maxShift..<(jpeg.height - maxShift)
-    var usable: [(x: Int, y: Int)] = []
-    for y in ys { for x in xs {
-        if !isClipped(jpeg, x, y), !isClipped(raw, x + dx, y + dy), mask.isSmooth(x, y) {
-            usable.append((x, y))
-        }
-    } }
-    let usableFraction = Double(usable.count) / Double(xs.count * ys.count)
 
     // Whole blocks are held out, so the test pixels are not neighbors of fitted ones.
     let block = max(8, max(jpeg.width, jpeg.height) / 24)
-    var fitRaw: [SIMD3<Float>] = [], fitJPEG: [SIMD3<Float>] = []
-    var testRaw: [SIMD3<Float>] = [], testJPEG: [SIMD3<Float>] = []
-    for i in 0..<min(maxSamples, usable.count) {
-        usable.swapAt(i, Int.random(in: i..<usable.count, using: &random))
-        let (x, y) = usable[i]
-        let r = raw.color(x + dx, y + dy), j = jpeg.color(x, y)
-        if (x / block + 2 * (y / block)) % 5 == 0 {
-            testRaw.append(r); testJPEG.append(j)
-        } else {
-            fitRaw.append(r); fitJPEG.append(j)
-        }
-    }
-    guard fitRaw.count >= 1000, testRaw.count >= 100 else {
-        throw MatchError.tooFewSamples(usable.count)
-    }
+    func isHeldOut(_ x: Int, _ y: Int) -> Bool { (x / block + 2 * (y / block)) % 5 == 0 }
 
-    let (lut, coverage) = fitLUT(raw: fitRaw, jpeg: fitJPEG)
-    func error(_ raw: [SIMD3<Float>], _ jpeg: [SIMD3<Float>], _ lut: LUT3D?) -> ColorError {
-        ColorError(zip(raw, jpeg).map { r, j in
-            deltaE00(labFromSRGB(lut?.apply(r) ?? r), labFromSRGB(j))
+    // Test pixels: smooth and unclipped.
+    var usableCount = 0
+    var test: [(x: Int, y: Int)] = []
+    for y in ys { for x in xs {
+        guard !isClipped(jpeg, x, y), !isClipped(raw, x + dx, y + dy),
+              jpegSums.isSmooth(jpeg, x, y) else { continue }
+        usableCount += 1
+        if isHeldOut(x, y) { test.append((x, y)) }
+    } }
+    guard test.count >= 100 else { throw MatchError.tooFewSamples(usableCount) }
+    let testCount = min(maxSamples / 5, test.count)
+    for i in 0..<testCount { test.swapAt(i, Int.random(in: i..<test.count, using: &random)) }
+    test.removeSubrange(testCount...)
+
+    // Fit samples: small averages from anywhere, so textured, dark and saturated areas count too.
+    // Averaging cancels texture and sharpening; windows across a color edge get little weight.
+    var samples = Samples(), training = Samples()
+    for _ in 0..<maxSamples {
+        let x = Int.random(in: xs, using: &random), y = Int.random(in: ys, using: &random)
+        let edge = jpegSums.unevenness(x, y) / 4
+        let r = rawSums.mean(x + dx, y + dy, radius: 3), j = jpegSums.mean(x, y, radius: 3)
+        let weight = 1 / (1 + edge * edge)
+        samples.add(r, j, weight)
+        if !isHeldOut(x, y) { training.add(r, j, weight) }
+    }
+    let trained = fitLUT(raw: training.raw, jpeg: training.jpeg, weights: training.weights).lut
+    let (lut, coverage) = fitLUT(raw: samples.raw, jpeg: samples.jpeg, weights: samples.weights)
+
+    func error(_ lut: LUT3D?) -> ColorError {
+        ColorError(test.map { x, y in
+            let r = raw.color(x + dx, y + dy)
+            return deltaE00(labFromP3(lut?.apply(r) ?? r), labFromP3(jpeg.color(x, y)))
         })
     }
-    var frameRaw: [SIMD3<Float>] = [], frameJPEG: [SIMD3<Float>] = []
-    for _ in 0..<20_000 {
-        let x = Int.random(in: xs, using: &random), y = Int.random(in: ys, using: &random)
-        frameRaw.append(raw.color(x + dx, y + dy))
-        frameJPEG.append(jpeg.color(x, y))
-    }
+
     let tile = max(4, max(jpeg.width, jpeg.height) / 125)
-    var tileErrors: [Double] = []
+    var tileErrors: [Double] = [], darkErrors: [Double] = [], darkLightness: [Double] = []
+    let areas = 8
+    var areaLightness = [Double](repeating: 0, count: areas * areas), areaTiles = areaLightness
     for top in stride(from: ys.lowerBound, through: ys.upperBound - tile, by: tile) {
         for left in stride(from: xs.lowerBound, through: xs.upperBound - tile, by: tile) {
-            var matched = SIMD3<Float>.zero, camera = SIMD3<Float>.zero
-            for y in top..<(top + tile) { for x in left..<(left + tile) {
-                matched += lut.apply(raw.color(x + dx, y + dy))
+            let last = tile - 1
+            let heldOut = isHeldOut(left, top) && isHeldOut(left + last, top)
+                && isHeldOut(left, top + last) && isHeldOut(left + last, top + last)
+            var matched = SIMD3<Float>.zero, scored = matched, camera = matched
+            for y in top...(top + last) { for x in left...(left + last) {
+                let r = raw.color(x + dx, y + dy)
+                matched += lut.apply(r)
+                if heldOut { scored += trained.apply(r) }
                 camera += jpeg.color(x, y)
             } }
             let count = Float(tile * tile)
-            tileErrors.append(deltaE00(labFromSRGB(matched / count), labFromSRGB(camera / count)))
+            let cameraLab = labFromP3(camera / count)
+            let area = top * areas / jpeg.height * areas + left * areas / jpeg.width
+            areaLightness[area] += labFromP3(matched / count).x - cameraLab.x
+            areaTiles[area] += 1
+            guard heldOut else { continue }
+            let lab = labFromP3(scored / count)
+            tileErrors.append(deltaE00(lab, cameraLab))
+            if cameraLab.x < 25 {
+                darkErrors.append(tileErrors.last!)
+                darkLightness.append(lab.x - cameraLab.x)
+            }
         }
     }
+    guard !tileErrors.isEmpty else { throw MatchError.tooFewSamples(usableCount) }
+    let areaMeans = zip(areaLightness, areaTiles).filter { $1 > 0 }.map { $0 / $1 }
+    let areaSquares = areaMeans.map { $0 * $0 }.reduce(0, +)
+
     return MatchResult(
         lut: lut,
-        error: error(testRaw, testJPEG, lut),
-        errorBefore: error(testRaw, testJPEG, nil),
-        errorWholeFrame: error(frameRaw, frameJPEG, lut),
+        detail: DetailGain(matched: raw.lumaPlane(applying: lut), jpeg: jpeg.lumaPlane(applying: nil)),
+        error: error(trained), errorBefore: error(nil),
         errorWithoutTexture: ColorError(tileErrors),
-        coverage: coverage, usable: usableFraction, alignment: alignment
+        shadows: darkErrors.count < 20 ? nil
+            : (ColorError(darkErrors), darkLightness.reduce(0, +) / Double(darkLightness.count)),
+        localLightness: (areaSquares / Double(areaMeans.count)).squareRoot(),
+        coverage: coverage,
+        usable: Double(usableCount) / Double(xs.count * ys.count), alignment: alignment
     )
+}
+
+private struct Samples {
+    var raw: [SIMD3<Float>] = [], jpeg: [SIMD3<Float>] = [], weights: [Float] = []
+
+    mutating func add(_ r: SIMD3<Float>, _ j: SIMD3<Float>, _ weight: Float) {
+        raw.append(r); jpeg.append(j); weights.append(weight)
+    }
 }
 
 private func isClipped(_ image: PixelImage, _ x: Int, _ y: Int) -> Bool {
@@ -157,7 +194,7 @@ func align(raw: PixelImage, jpeg: PixelImage, maxShift: Int) -> (dx: Int, dy: In
     func patch(_ image: PixelImage, _ dx: Int, _ dy: Int) -> [Float] {
         var values: [Float] = []
         values.reserveCapacity(w * h)
-        for y in y0..<(y0 + h) { for x in x0..<(x0 + w) { values.append(image.luma(x + dx, y + dy)) } }
+        for y in y0..<(y0 + h) { for x in x0..<(x0 + w) { values.append(image.luma(image.color(x + dx, y + dy))) } }
         let mean = values.reduce(0, +) / Float(values.count)
         for i in values.indices { values[i] -= mean }
         return values
@@ -182,15 +219,13 @@ func align(raw: PixelImage, jpeg: PixelImage, maxShift: Int) -> (dx: Int, dy: In
     return best
 }
 
-/// Marks JPEG pixels that differ from their surroundings: edges, sharpening halos, noise.
-private struct EdgeMask {
-    let image: PixelImage
-    let sums: [UInt32]  // summed-area table per channel, with a leading zero row and column
-    let radius = 3
+/// Summed-area table per channel, with a leading zero row and column: fast averages of any window.
+private struct AreaSums {
+    let stride: Int
+    let sums: [UInt32]
 
     init(_ image: PixelImage) {
-        self.image = image
-        let stride = image.width + 1
+        stride = image.width + 1
         var sums = [UInt32](repeating: 0, count: stride * (image.height + 1) * 3)
         for y in 0..<image.height {
             var row = SIMD3<UInt32>.zero
@@ -206,17 +241,36 @@ private struct EdgeMask {
         self.sums = sums
     }
 
-    func isSmooth(_ x: Int, _ y: Int) -> Bool {
-        let stride = image.width + 1, side = 2 * radius + 1
+    private func total(_ x: Int, _ y: Int, radius: Int) -> SIMD3<Int> {
         let top = (y - radius) * stride, bottom = (y + radius + 1) * stride
         let left = x - radius, right = x + radius + 1
-        let p = (y * image.width + x) * 4
+        var total = SIMD3<Int>.zero
         for c in 0..<3 {
-            let sum = Int(sums[(bottom + right) * 3 + c]) + Int(sums[(top + left) * 3 + c])
+            total[c] = Int(sums[(bottom + right) * 3 + c]) + Int(sums[(top + left) * 3 + c])
                 - Int(sums[(top + right) * 3 + c]) - Int(sums[(bottom + left) * 3 + c])
-            if abs(sum - Int(image.rgba[p + c]) * side * side) > 2 * side * side { return false }
         }
-        return true
+        return total
+    }
+
+    func mean(_ x: Int, _ y: Int, radius: Int) -> SIMD3<Float> {
+        let side = 2 * radius + 1
+        return SIMD3<Float>(total(x, y, radius: radius)) / Float(255 * side * side)
+    }
+
+    /// Edges, sharpening halos and noise differ from their surroundings.
+    func isSmooth(_ image: PixelImage, _ x: Int, _ y: Int) -> Bool {
+        let sum = total(x, y, radius: 3), p = (y * image.width + x) * 4
+        return (0..<3).allSatisfy { abs(sum[$0] - Int(image.rgba[p + $0]) * 49) <= 2 * 49 }
+    }
+
+    /// Largest difference between the four corners of the averaging window, in 8-bit levels.
+    /// High on color edges, low on fine texture.
+    func unevenness(_ x: Int, _ y: Int) -> Float {
+        let corners = [(-2, -2), (2, -2), (-2, 2), (2, 2)].map { total(x + $0, y + $1, radius: 1) }
+        return (0..<3).map { c in
+            let values = corners.map { $0[c] }
+            return Float(values.max()! - values.min()!) / 9
+        }.max()!
     }
 }
 
