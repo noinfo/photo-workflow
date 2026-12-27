@@ -19,5 +19,4 @@ jobs:
         working-directory: tools/match-spike
     steps:
       - uses: actions/checkout@v5
-      - run: swift test
-      - run: swift build -c release
+      - run: swift test -c release -Xswiftc -enable-testing

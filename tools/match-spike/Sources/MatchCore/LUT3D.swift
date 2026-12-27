@@ -22,45 +22,61 @@ public struct LUT3D: Sendable {
     }
 }
 
-/// Fits a cube to weighted color pairs: a global affine transform first, then the average
-/// leftover error per cell, spread into neighboring empty cells. Cells far from any
-/// sample keep the affine result, so black-and-white looks stay neutral there too.
+/// Fits a cube to weighted color pairs: a global affine transform first, then the leftover
+/// error per cell. Every cell is also pulled toward the average of its neighbors, however many
+/// samples it has. A jagged cube would turn invisible noise into blotches, because similar
+/// pixels would land in cells with different colors. Cells far from any sample end up at the
+/// affine result, so black-and-white looks stay neutral there too.
 /// Returns the cube and the fraction of cells that had samples of their own.
 public func fitLUT(
-    raw: [SIMD3<Float>], jpeg: [SIMD3<Float>], weights: [Float], size: Int = 33, fillRounds: Int = 8
+    raw: [SIMD3<Float>], jpeg: [SIMD3<Float>], weights: [Float], size: Int = 33, sweeps: Int = 60
 ) -> (lut: LUT3D, coverage: Double) {
     precondition(raw.count == jpeg.count && raw.count == weights.count && !raw.isEmpty)
     let affine = fitAffine(raw: raw, jpeg: jpeg, weights: weights)
     var lut = LUT3D(size: size, values: Array(repeating: .zero, count: size * size * size))
-    var residual = lut.values
-    var totals = [Float](repeating: 0, count: residual.count)
+    var sums = lut.values
+    var totals = [Float](repeating: 0, count: sums.count)
+    var sampled = [Bool](repeating: false, count: sums.count)
     let scale = Float(size - 1)
 
-    for (k, r) in raw.enumerated() {
-        let n = (r * scale).rounded(.toNearestOrAwayFromZero)
-        let i = lut.index(Int(n.x), Int(n.y), Int(n.z))
-        residual[i] += (jpeg[k] - affine(r)) * weights[k]
-        totals[i] += weights[k]
+    for (k, color) in raw.enumerated() {
+        let p = color * scale
+        let r = min(Int(p.x), size - 2), g = min(Int(p.y), size - 2), b = min(Int(p.z), size - 2)
+        let f = p - SIMD3(Float(r), Float(g), Float(b))
+        let error = jpeg[k] - affine(color)
+        sampled[lut.index(Int(p.x.rounded()), Int(p.y.rounded()), Int(p.z.rounded()))] = true
+        // Shared between the eight surrounding cells, the way the lookup reads them back.
+        for corner in 0..<8 {
+            let dr = corner & 1, dg = corner >> 1 & 1, db = corner >> 2
+            let wr = dr == 1 ? f.x : 1 - f.x, wg = dg == 1 ? f.y : 1 - f.y, wb = db == 1 ? f.z : 1 - f.z
+            let w = wr * wg * wb * weights[k]
+            let i = lut.index(r + dr, g + dg, b + db)
+            sums[i] += error * w
+            totals[i] += w
+        }
     }
-    var known = totals.map { $0 > 0 }
-    for i in residual.indices where known[i] { residual[i] /= totals[i] }
-    let coverage = Double(known.count { $0 }) / Double(known.count)
 
-    for _ in 0..<fillRounds {
-        let before = residual, wasKnown = known
+    let occupied = totals.count { $0 > 0 }
+    let typical = totals.reduce(0, +) / Float(occupied)
+    // Neighbors count as much as a typical cell, and no cell counts more than twice that.
+    let pull = typical, cap = 2 * typical, towardAffine = 0.01 * typical
+    for i in totals.indices where totals[i] > cap {
+        sums[i] *= cap / totals[i]
+        totals[i] = cap
+    }
+    var residual = [SIMD3<Float>](repeating: .zero, count: sums.count)
+    let plane = size * size
+    for _ in 0..<sweeps {
         for b in 0..<size { for g in 0..<size { for r in 0..<size {
             let i = lut.index(r, g, b)
-            if wasKnown[i] { continue }
-            var sum = SIMD3<Float>.zero, n: Float = 0
-            for bb in max(0, b - 1)...min(size - 1, b + 1) {
-                for gg in max(0, g - 1)...min(size - 1, g + 1) {
-                    for rr in max(0, r - 1)...min(size - 1, r + 1) {
-                        let k = lut.index(rr, gg, bb)
-                        if wasKnown[k] { sum += before[k]; n += 1 }
-                    }
-                }
-            }
-            if n > 0 { residual[i] = sum / n; known[i] = true }
+            var around = SIMD3<Float>.zero, n: Float = 0
+            if r > 0 { around += residual[i - 1]; n += 1 }
+            if r < size - 1 { around += residual[i + 1]; n += 1 }
+            if g > 0 { around += residual[i - size]; n += 1 }
+            if g < size - 1 { around += residual[i + size]; n += 1 }
+            if b > 0 { around += residual[i - plane]; n += 1 }
+            if b < size - 1 { around += residual[i + plane]; n += 1 }
+            residual[i] = (sums[i] + around * (pull / n)) / (totals[i] + pull + towardAffine)
         } } }
     }
 
@@ -69,7 +85,7 @@ public func fitLUT(
         let node = SIMD3(Float(r), Float(g), Float(b)) / scale
         lut.values[i] = (affine(node) + residual[i]).clamped(lowerBound: .zero, upperBound: .one)
     } } }
-    return (lut, coverage)
+    return (lut, Double(sampled.count { $0 }) / Double(sampled.count))
 }
 
 /// Least squares for jpeg = M * (r, g, b, 1), pulled very slightly toward identity

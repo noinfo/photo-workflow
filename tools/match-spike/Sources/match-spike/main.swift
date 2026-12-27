@@ -9,11 +9,14 @@ guard let folder = arguments.first, arguments.count <= 2, !folder.hasPrefix("-")
     exit(2)
 }
 let input = URL(fileURLWithPath: folder, isDirectory: true)
-let output = URL(fileURLWithPath: arguments.dropFirst().first ?? "match-results", isDirectory: true)
-guard input.standardizedFileURL.resolvingSymlinksInPath() != output.standardizedFileURL.resolvingSymlinksInPath() else {
+let wanted = URL(fileURLWithPath: arguments.dropFirst().first ?? "match-results", isDirectory: true)
+guard input.standardizedFileURL.resolvingSymlinksInPath() != wanted.standardizedFileURL.resolvingSymlinksInPath() else {
     print("The results folder must not be the photo folder.")
     exit(2)
 }
+
+// Earlier results are never overwritten.
+let output = unusedFolder(wanted)
 
 func write(_ image: CIImage, _ name: String, _ context: CIContext) throws {
     try context.writeJPEGRepresentation(
@@ -61,7 +64,7 @@ do {
                 let result = try match(raw: raw, jpeg: jpeg, context: context)
                 let seconds = (ContinuousClock.now - start) / .seconds(1)
 
-                let matched = matchedImage(result, raw: raw, context: context)
+                let (matched, detail) = matchedImage(result, raw: raw, jpeg: jpeg, context: context)
                 try write(matched, "\(name)-matched.jpg", context)
                 // Left to right: RAW without match, matched RAW, camera JPEG.
                 let height = 1200
@@ -84,19 +87,19 @@ do {
                     let sign = dark.lightness >= 0 ? "+" : ""
                     shadows = text(dark.error.mean) + " (L " + sign + text(dark.lightness, 1) + ")"
                 }
-                let detail = text(Double(result.detail.fine), 1) + "x / " + text(Double(result.detail.medium), 1) + "x"
                 let colorSpace = (jpeg.colorSpace?.name as String?) ?? "none"
                 var cells: [String] = [name, result.quality]
                 cells += [text(result.error.mean), text(result.error.p95), text(result.errorBefore.mean)]
                 cells += [text(result.errorWithoutTexture.mean), text(result.errorWithoutTexture.p95)]
-                cells += [shadows, text(result.localLightness, 1), detail]
+                cells += [shadows, text(result.localLightness, 1)]
+                cells += [text(detail.detail, 1) + "x", text(detail.colorNoise, 1) + "x"]
                 cells += [text(result.coverage * 100, 1) + "%", text(result.usable * 100, 0) + "%"]
                 cells += [text(result.alignment, 3), text(seconds, 1), colorSpace, decoder, ""]
                 rows.append("| " + cells.joined(separator: " | ") + " |")
                 print("\(name): \(result.quality), mean \(text(result.error.mean)), p95 \(text(result.error.p95)), \(text(seconds, 1)) s")
             } catch {
                 failures += 1
-                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 15))
+                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 16))
                 print("\(name): failed, \(error)")
             }
         }
@@ -117,12 +120,12 @@ do {
     "No texture" covers the whole frame by comparing small averaged tiles, so it shows wrong color in detailed
     and clipped areas too, and mostly ignores sharpening and noise. "Shadows" is the same for dark tiles, with
     how much too light (+) or dark (-) they are. "Uneven L" is how far brightness is off by area; the camera's
-    DRO shows up here. "Detail" is how much fine detail / local contrast was added to equal the JPEG. Seconds cover decoding and fitting. Fill in the last
-    column after looking at the compare images (left to right: RAW without match, matched RAW, camera JPEG).
+    DRO shows up here. "Detail" is how much more fine detail the JPEG had, and "Color noise" how much more color noise
+    the match had in calm areas; both are corrected in the images. Seconds cover decoding and fitting. Fill in the last column after looking at the compare images (left to right: RAW without match, matched RAW, camera JPEG).
     The detail images show the center at 100%.
 
-    | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
-    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Color noise | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
     \(rows.joined(separator: "\n"))
 
     """

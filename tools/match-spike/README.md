@@ -10,19 +10,19 @@ Needs macOS 15 or later and Xcode 26 or later. From this folder:
 swift run -c release match-spike ~/Pictures/match-test
 ```
 
-The folder must hold the pairs directly, with matching names (`DSC01234.ARW` and `DSC01234.JPG`). The photos are only read. Results go to `match-results/` here, or to a second folder you name:
+The folder must hold the pairs directly, with matching names (`DSC01234.ARW` and `DSC01234.JPG`). The photos are only read. Results go to `match-results/` here, or to a second folder you name. If that folder exists, the tool uses the next free name (`match-results-2`), so earlier results stay:
 
 - `report.md`: color difference, coverage and timing per pair, and how many pairs pass. The last column is for your own judgment.
 - `<name>-compare.jpg`: RAW without match, matched RAW, camera JPEG, side by side.
 - `<name>-detail.jpg`: the same three at 100%, from the center, to judge sharpness.
-- `<name>-matched.jpg`: the matched RAW at full size.
+- `<name>-matched.jpg`: the matched RAW at the size of the JPEG.
 
 This repository is public. Keep photos and results out of it; `.gitignore` here blocks the usual file types.
 
 ## Test it
 
 ```bash
-swift test
+swift test -c release -Xswiftc -enable-testing
 ```
 
 The tests use made-up images. They do not cover decoding a real ARW file, which only a run on real photos can show.
@@ -34,5 +34,6 @@ The tests use made-up images. They do not cover decoding a real ARW file, which 
 - The fit learns from small averages all over the frame, including textured, dark and vivid areas, and works in Display P3 because vivid RAW colors lie outside sRGB. The plan names sRGB for this; that needs a decision if the change holds up on real photos.
 - The mean covers smooth, unclipped areas only. "No texture" covers the whole frame by comparing small averaged tiles. If it is close to the mean, the mean can be trusted for the detailed areas as well. If it is much higher, the color is wrong in the detailed areas.
 - One color cube per photo cannot follow DRO, which brightens shadows by area. "Uneven L" and "Shadows" show how much is left over. For matching, the plan recommends DRO off.
-- Sharpness is added back afterwards, in the amount the JPEG has, up to three times. At high ISO that can also bring up noise.
+- Detail and noise are brought to the JPEG's level afterwards, separately for calm and busy areas and for four sizes of detail. That sharpens texture without roughening skin. It needs the camera JPEG, so it does not carry over to RAW-only photos.
+- The color cube is kept smooth on purpose. A jagged one turns invisible noise into blotches.
 - Not included: lattice regression (option B), recipe profiles from several pairs, and iPhone/iPad timing.

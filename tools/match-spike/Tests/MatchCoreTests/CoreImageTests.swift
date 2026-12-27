@@ -4,6 +4,13 @@ import Foundation
 import Testing
 @testable import MatchCore
 
+func ciImage(_ image: PixelImage) -> CIImage {
+    CIImage(
+        bitmapData: Data(image.rgba), bytesPerRow: image.width * 4,
+        size: CGSize(width: image.width, height: image.height), format: .RGBA8, colorSpace: matchSpace
+    )
+}
+
 @Test func matchesThroughCoreImage() throws {
     let context = CIContext()
     let raw = ciImage(testImage()), look = testImage(look: filmLook)
@@ -34,7 +41,7 @@ import Testing
 @Test func matchedImageKeepsSizeAndPlace() throws {
     let context = CIContext(), source = testImage(), look = testImage(look: filmLook)
     let result = try match(raw: source, jpeg: look)
-    let image = matchedImage(result, raw: ciImage(source), context: context)
+    let image = matchedImage(result, raw: ciImage(source), jpeg: ciImage(look), context: context).image
     let out = pixels(image, width: source.width, height: source.height, context: context)
     #expect(distance(out.color(100, 40), look.color(100, 40)) < 0.03)
     #expect(distance(out.color(400, 290), look.color(400, 290)) < 0.03)

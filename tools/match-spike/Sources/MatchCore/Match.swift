@@ -48,7 +48,8 @@ public struct ColorError: Sendable {
 public struct MatchResult: Sendable {
     /// Fitted to the whole frame. The scores come from a fit that never saw the held-out blocks.
     public let lut: LUT3D
-    public let detail: DetailGain
+    /// Where jpeg(x, y) is found in the RAW: at (x + dx, y + dy), as fractions of the width.
+    public let shift: SIMD2<Double>
     /// Smooth, unclipped pixels: the number the plan's targets use.
     public let error: ColorError
     /// The same pixels without the match, for comparison.
@@ -163,7 +164,7 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
 
     return MatchResult(
         lut: lut,
-        detail: DetailGain(matched: raw.lumaPlane(applying: lut), jpeg: jpeg.lumaPlane(applying: nil)),
+        shift: SIMD2(Double(dx), Double(dy)) / Double(jpeg.width),
         error: error(trained), errorBefore: error(nil),
         errorWithoutTexture: ColorError(tileErrors),
         shadows: darkErrors.count < 20 ? nil

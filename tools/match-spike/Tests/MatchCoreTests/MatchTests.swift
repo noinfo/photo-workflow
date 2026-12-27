@@ -151,28 +151,94 @@ func learnsColorsThatOnlyOccurInDifficultAreas(patch: SIMD3<Float>, change: SIMD
     #expect(uneven > 2)
 }
 
-@Test func restoresLostDetailWithoutShiftingColor() {
-    let sharp = textured(testImage())
-    let plane = sharp.lumaPlane(applying: nil), soft = plane.blurred(sigma: 0.6)
-    var rgba = sharp.rgba
-    for i in plane.values.indices { for c in 0..<3 {
-        let value = Float(rgba[i * 4 + c]) + (soft.values[i] - plane.values[i]) * 0.5 * 255
-        rgba[i * 4 + c] = UInt8(min(max(value, 0), 255).rounded())
-    } }
-    let blurred = PixelImage(width: sharp.width, height: sharp.height, rgba: rgba)
-    let gain = DetailGain(matched: blurred.lumaPlane(applying: nil), jpeg: plane)
-    #expect(gain.fine > 1.5)
-    let restored = gain.apply(to: blurred)
-    func difference(_ a: PixelImage) -> Float {
-        zip(a.rgba, sharp.rgba).reduce(Float(0)) { $0 + abs(Float($1.0) - Float($1.1)) } / Float(a.rgba.count)
+/// Many objects with nearly the same skin-like colors, each rendered a little differently by the
+/// camera, as happens within one photo. Noise in the RAW must not hop between their colors.
+@Test func noiseDoesNotTurnIntoBlotches() {
+    var random = SplitMix64(state: 7)
+    func noise(_ size: Float) -> SIMD3<Float> {
+        func one() -> Float { (Float.random(in: -1...1, using: &random) + Float.random(in: -1...1, using: &random)) * size }
+        return SIMD3(one(), one(), one())
     }
-    #expect(difference(restored) < difference(blurred) * 0.4)
+    let objects = (0..<40).map { _ in (color: SIMD3<Float>(0.62, 0.48, 0.395) + noise(0.06), offset: noise(0.06)) }
+    var raw: [SIMD3<Float>] = [], jpeg: [SIMD3<Float>] = []
+    for i in 0..<60_000 {
+        let object = objects[i % objects.count], c = object.color + noise(0.006)
+        raw.append(c + noise(0.006))
+        jpeg.append(filmLook(c) + object.offset + noise(0.01))
+    }
+    let lut = fitLUT(raw: raw, jpeg: jpeg, weights: Array(repeating: 1, count: raw.count)).lut
+    func colorPower(_ d: SIMD3<Float>) -> Float { (d.x - d.y) * (d.x - d.y) + (d.z - d.y) * (d.z - d.y) }
+    var before: Float = 0, after: Float = 0
+    for i in 0..<20_000 {
+        let patch = objects[i % objects.count].color, n = noise(0.015)
+        before += colorPower(n)
+        after += colorPower(lut.apply(patch + n) - lut.apply(patch))
+    }
+    #expect((after / before).squareRoot() < 1.45)
 }
 
-@Test func equalImagesNeedNoExtraDetail() {
-    let plane = textured(testImage()).lumaPlane(applying: nil)
-    let gain = DetailGain(matched: plane, jpeg: plane)
-    #expect(gain.fine == 1 && gain.medium == 1)
+func floatImage(width: Int = 256, height: Int = 256, _ color: (Int, Int) -> SIMD3<Float>) -> FloatImage {
+    var rgba: [Float] = []
+    for y in 0..<height { for x in 0..<width {
+        let c = color(x, y)
+        rgba += [c.x, c.y, c.z, 1]
+    } }
+    return FloatImage(width: width, height: height, rgba: rgba)
+}
+
+/// RMS difference between neighbors, for one plane (0 lightness, 1 and 2 color) and half of the image.
+func roughness(_ image: FloatImage, plane: Int, left: Bool) -> Float {
+    var sum: Float = 0, n: Float = 0
+    for y in 16..<(image.height - 16) { for x in (left ? 16..<112 : 144..<240) {
+        let v = image.planes[plane].values, i = y * image.width + x
+        sum += (v[i + 1] - v[i]) * (v[i + 1] - v[i]); n += 1
+    } }
+    return (sum / n).squareRoot()
+}
+
+@Test func sharpensTextureButCalmsSkin() {
+    // Left: even skin. Right: woven texture. The camera smooths one and sharpens the other.
+    var random = SplitMix64(state: 3)
+    func make(noise: Float, colorNoise: Float, texture: Float) -> FloatImage {
+        floatImage { x, y in
+            let n = Float.random(in: -noise...noise, using: &random)
+            let c = Float.random(in: -colorNoise...colorNoise, using: &random)
+            let weave: Float = x < 128 ? 0 : ((x / 2 + y / 2) % 2 == 0 ? texture : -texture)
+            return SIMD3<Float>(0.6 + n + weave + c, 0.5 + n + weave, 0.4 + n + weave - c)
+        }
+    }
+    let matched = make(noise: 0.02, colorNoise: 0.02, texture: 0.05)
+    let camera = make(noise: 0.008, colorNoise: 0.004, texture: 0.12)
+    let transfer = DetailTransfer(pieces: [(matched, camera)])
+    let out = transfer.apply(to: matched)
+    #expect(transfer.detail > 1.5 && transfer.colorNoise > 2)
+    for (plane, left) in [(0, true), (0, false), (1, true), (2, true)] {
+        let ratio = roughness(out, plane: plane, left: left) / roughness(camera, plane: plane, left: left)
+        #expect(ratio > 0.7 && ratio < 1.4, "plane \(plane), left \(left)")
+    }
+    // The average color has to stay.
+    for plane in 0..<3 {
+        let before = matched.planes[plane].values.reduce(0, +), after = out.planes[plane].values.reduce(0, +)
+        #expect(abs(before - after) / Float(256 * 256) < 0.001)
+    }
+}
+
+@Test func equalImagesStayAsTheyAre() {
+    let image = floatImage { x, y in SIMD3<Float>(Float(x) / 300, Float((x * 7 + y * 13) % 32) / 64, Float(y) / 300) }
+    let out = DetailTransfer(pieces: [(image, image)]).apply(to: image)
+    let largest = zip(out.rgba, image.rgba).map { abs($0 - $1) }.max()!
+    #expect(largest < 0.001)
+}
+
+@Test func earlierResultsAreKept() throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID())", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let wanted = base.appendingPathComponent("results", isDirectory: true)
+    #expect(unusedFolder(wanted).lastPathComponent == "results")
+    for expected in ["results-2", "results-3"] {
+        try FileManager.default.createDirectory(at: unusedFolder(wanted), withIntermediateDirectories: true)
+        #expect(unusedFolder(wanted).lastPathComponent == expected)
+    }
 }
 
 @Test func refusesAClippedFrame() {

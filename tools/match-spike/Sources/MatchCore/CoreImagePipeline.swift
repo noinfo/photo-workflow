@@ -63,7 +63,7 @@ public func resized(_ image: CIImage, width: Int, height: Int) -> CIImage {
     return filter.outputImage!.cropped(to: bounds)
 }
 
-public func pixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> PixelImage {
+func pixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> PixelImage {
     var rgba = [UInt8](repeating: 0, count: width * height * 4)
     context.render(
         resized(image, width: width, height: height), toBitmap: &rgba, rowBytes: width * 4,
@@ -72,21 +72,46 @@ public func pixels(_ image: CIImage, width: Int, height: Int, context: CIContext
     return PixelImage(width: width, height: height, rgba: rgba)
 }
 
-public func ciImage(_ image: PixelImage) -> CIImage {
-    CIImage(
-        bitmapData: Data(image.rgba), bytesPerRow: image.width * 4,
-        size: CGSize(width: image.width, height: image.height), format: .RGBA8, colorSpace: matchSpace
+func floatPixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> FloatImage {
+    var rgba = [Float](repeating: 0, count: width * height * 4)
+    context.render(
+        resized(image, width: width, height: height), toBitmap: &rgba, rowBytes: width * 16,
+        bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBAf, colorSpace: matchSpace
     )
+    return FloatImage(width: width, height: height, rgba: rgba)
 }
 
-/// The full match at full size: color on the GPU, then detail.
-/// shortcut: detail runs on the CPU in 8 bits, move it to the GPU for the app.
-public func matchedImage(_ result: MatchResult, raw: CIImage, context: CIContext) -> CIImage {
-    let color = applying(result.lut, to: raw)
-    let bitmap = pixels(
-        color, width: Int(raw.extent.width.rounded()), height: Int(raw.extent.height.rounded()), context: context
+/// The full match at the size of the JPEG: color on the GPU, then detail.
+/// shortcut: detail runs on the CPU with about 1 GB at 20 MP, move it to the GPU for the app.
+public func matchedImage(
+    _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
+) -> (image: CIImage, detail: DetailTransfer) {
+    let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
+    let color = floatPixels(
+        applying(result.lut, to: resized(raw, width: width, height: height)),
+        width: width, height: height, context: context
     )
-    return ciImage(result.detail.apply(to: bitmap))
+    let camera = floatPixels(jpeg, width: width, height: height, context: context)
+    let dx = Int((result.shift.x * Double(width)).rounded()), dy = Int((result.shift.y * Double(width)).rounded())
+    // Nine pieces across the frame are enough to measure the detail.
+    let margin = max(abs(dx), abs(dy))
+    let w = min(640, width / 3 - margin), h = min(640, height / 3 - margin)
+    var pieces: [(matched: FloatImage, jpeg: FloatImage)] = []
+    for row in 0..<3 { for column in 0..<3 {
+        let x = margin + (width - 2 * margin - w) * column / 2
+        let y = margin + (height - 2 * margin - h) * row / 2
+        pieces.append((
+            color.cropped(x: x + dx, y: y + dy, width: w, height: h),
+            camera.cropped(x: x, y: y, width: w, height: h)
+        ))
+    } }
+    let detail = DetailTransfer(pieces: pieces)
+    let rgba = detail.apply(to: color).rgba
+    let image = CIImage(
+        bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
+        size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: matchSpace
+    )
+    return (image, detail)
 }
 
 /// Applies the cube on the GPU, in the encoded space it was fitted in.
