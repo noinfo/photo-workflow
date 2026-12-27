@@ -56,6 +56,9 @@ public struct MatchResult: Sendable {
     public let errorBefore: ColorError
     /// Random pixels of the whole frame, including edges and clipped areas.
     public let errorWholeFrame: ColorError
+    /// Average color of small tiles over the whole frame: texture, noise and sharpening
+    /// mostly cancel out, while wrong color in detailed or clipped areas still shows.
+    public let errorWithoutTexture: ColorError
     /// Fraction of cube cells with samples of their own.
     public let coverage: Double
     /// Fraction of the frame that was usable for fitting.
@@ -119,11 +122,25 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
         frameRaw.append(raw.color(x + dx, y + dy))
         frameJPEG.append(jpeg.color(x, y))
     }
+    let tile = max(4, max(jpeg.width, jpeg.height) / 125)
+    var tileErrors: [Double] = []
+    for top in stride(from: ys.lowerBound, through: ys.upperBound - tile, by: tile) {
+        for left in stride(from: xs.lowerBound, through: xs.upperBound - tile, by: tile) {
+            var matched = SIMD3<Float>.zero, camera = SIMD3<Float>.zero
+            for y in top..<(top + tile) { for x in left..<(left + tile) {
+                matched += lut.apply(raw.color(x + dx, y + dy))
+                camera += jpeg.color(x, y)
+            } }
+            let count = Float(tile * tile)
+            tileErrors.append(deltaE00(labFromSRGB(matched / count), labFromSRGB(camera / count)))
+        }
+    }
     return MatchResult(
         lut: lut,
         error: error(testRaw, testJPEG, lut),
         errorBefore: error(testRaw, testJPEG, nil),
         errorWholeFrame: error(frameRaw, frameJPEG, lut),
+        errorWithoutTexture: ColorError(tileErrors),
         coverage: coverage, usable: usableFraction, alignment: alignment
     )
 }

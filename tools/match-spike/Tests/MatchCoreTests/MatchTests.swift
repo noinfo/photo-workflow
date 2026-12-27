@@ -76,6 +76,30 @@ func recoversAKnownLook(look: @Sendable (SIMD3<Float>) -> SIMD3<Float>) throws {
     #expect(try match(raw: raw, jpeg: other).quality == "Poor")
 }
 
+/// Adds a fine checkerboard to the left half, which the fit then skips as texture.
+func textured(_ image: PixelImage, tint: Int = 0) -> PixelImage {
+    var rgba = image.rgba
+    for y in 0..<image.height { for x in 0..<(image.width / 2) {
+        let i = (y * image.width + x) * 4, wave = (x + y) % 2 == 0 ? 12 : -12
+        rgba[i] = UInt8(clamping: Int(rgba[i]) + wave + tint)
+        rgba[i + 1] = UInt8(clamping: Int(rgba[i + 1]) + wave)
+        rgba[i + 2] = UInt8(clamping: Int(rgba[i + 2]) + wave - tint)
+    } }
+    return PixelImage(width: image.width, height: image.height, rgba: rgba)
+}
+
+@Test func tileScoreIgnoresTexture() throws {
+    let result = try match(raw: testImage(), jpeg: textured(testImage(look: filmLook)))
+    #expect(result.errorWholeFrame.mean > 1.5)
+    #expect(result.errorWithoutTexture.mean < 1)
+}
+
+@Test func tileScoreCatchesWrongColorTheMainScoreCannotSee() throws {
+    let result = try match(raw: testImage(), jpeg: textured(testImage(look: filmLook), tint: 20))
+    #expect(result.error.mean < 1)
+    #expect(result.errorWithoutTexture.mean > 2)
+}
+
 @Test func refusesAClippedFrame() {
     let white = PixelImage(width: 64, height: 64, rgba: Array(repeating: 255, count: 64 * 64 * 4))
     #expect(throws: MatchError.tooFewSamples(0)) { try match(raw: white, jpeg: white) }

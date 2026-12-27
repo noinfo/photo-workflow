@@ -31,4 +31,5 @@ The tests use made-up images. They do not cover decoding a real ARW file, which 
 - The fit is the plan's option A (average per cell, then fill neighbors), written from the plan's description, with no LUTzy code. Empty cells fall back to a global color transform instead of identity, so black-and-white looks stay neutral in colors the photo did not contain.
 - "Excellent" needs more than 8% coverage, and the plan expects 2 to 5% from one photo. Expect "Good" as the best label in practice until the threshold is tuned.
 - The mean covers smooth, unclipped areas only. "Whole frame" also covers edges and clipped areas and will be higher.
+- "No texture" covers the whole frame too, but compares small averaged tiles. If it is close to the mean, the mean can be trusted for the detailed areas as well. If it is much higher, the color is wrong somewhere the fit could not sample.
 - Not included: lattice regression (option B), recipe profiles from several pairs, and iPhone/iPad timing.

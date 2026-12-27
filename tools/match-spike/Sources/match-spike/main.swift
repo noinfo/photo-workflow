@@ -67,6 +67,7 @@ do {
                 rows.append("| " + [
                     name, result.quality, text(result.error.mean), text(result.error.p95),
                     text(result.errorBefore.mean), text(result.errorWholeFrame.mean),
+                    text(result.errorWithoutTexture.mean), text(result.errorWithoutTexture.p95),
                     text(result.coverage * 100, 1) + "%", text(result.usable * 100, 0) + "%",
                     text(result.alignment, 3), text(seconds, 1),
                     (jpeg.colorSpace?.name as String?) ?? "none", decoder, "",
@@ -74,7 +75,7 @@ do {
                 print("\(name): \(result.quality), mean \(text(result.error.mean)), p95 \(text(result.error.p95)), \(text(seconds, 1)) s")
             } catch {
                 failures += 1
-                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 11))
+                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 13))
                 print("\(name): failed, \(error)")
             }
         }
@@ -92,11 +93,12 @@ do {
     \(summary)
 
     Mean and p95 are CIEDE2000 on held-out smooth, unclipped areas. "Before" is the same without the match.
-    "Whole frame" includes edges and clipped areas. Seconds cover decoding and fitting. Fill in the last
+    "Whole frame" includes edges and clipped areas. "No texture" also covers the whole frame, but compares
+    small averaged tiles, so it shows wrong color and mostly ignores sharpening and noise. Seconds cover decoding and fitting. Fill in the last
     column after looking at the compare images (left to right: RAW without match, matched RAW, camera JPEG).
 
-    | Photo | Quality | Mean | p95 | Before | Whole frame | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
-    |---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | Photo | Quality | Mean | p95 | Before | Whole frame | No texture | No texture p95 | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
     \(rows.joined(separator: "\n"))
 
     """
