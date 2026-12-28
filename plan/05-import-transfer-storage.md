@@ -311,6 +311,8 @@ Shows whether the cable route works at all. Needs the camera, its micro-USB cabl
 
 ### With a small test app
 
+The app is in `tools/device-spike`; its README says what to tap for each test. No results yet.
+
 | # | Test | What it decides |
 |---|---|---|
 | 9 | List and fetch files through `ImageCaptureCore`: reader, then cable in each USB mode, both devices | Whether plug-in import works without the folder picker |

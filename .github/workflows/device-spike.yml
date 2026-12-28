@@ -1,0 +1,24 @@
+name: device-spike
+
+on:
+  pull_request:
+    paths: ["tools/device-spike/**", "tools/match-spike/**", ".github/workflows/device-spike.yml"]
+  push:
+    branches: [main]
+    paths: ["tools/device-spike/**", "tools/match-spike/**", ".github/workflows/device-spike.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/device-spike
+    steps:
+      - uses: actions/checkout@v5
+      - run: >-
+          xcodebuild build-for-testing -project DeviceSpike.xcodeproj -scheme DeviceSpike
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
