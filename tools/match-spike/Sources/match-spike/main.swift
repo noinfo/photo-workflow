@@ -68,7 +68,7 @@ do {
                 let result = try match(raw: raw, jpeg: jpeg, context: context)
                 let seconds = (ContinuousClock.now - start) / .seconds(1)
 
-                let (matched, detail) = matchedImage(result, raw: raw, jpeg: jpeg, context: context)
+                let (matched, detail, check) = matchedImage(result, raw: raw, jpeg: jpeg, context: context)
                 try write(matched, "\(name)-matched.jpg", context)
                 // Left to right: RAW without match, matched RAW, camera JPEG.
                 let height = 1200
@@ -97,10 +97,11 @@ do {
                 cells += [text(result.errorWithoutTexture.mean), text(result.errorWithoutTexture.p95)]
                 cells += [shadows, text(result.localLightness, 1)]
                 cells += [text(detail.detail, 1) + "x", text(detail.colorNoise, 1) + "x"]
+                cells += [text(check.error.mean), text(check.error.p95)]
                 cells += [text(result.coverage * 100, 1) + "%", text(result.usable * 100, 0) + "%"]
                 cells += [text(result.alignment, 3), text(seconds, 1), colorSpace, decoder, ""]
                 rows.append("| " + cells.joined(separator: " | ") + " |")
-                for spot in result.worstSpots {
+                for spot in check.spots {
                     var spotCells: [String] = [name, text(spot.error, 1)]
                     spotCells += [text(spot.x * 100, 0) + "% right, " + text(spot.y * 100, 0) + "% down"]
                     spotCells += [hex(spot.raw), hex(spot.matched), hex(spot.camera)]
@@ -109,7 +110,7 @@ do {
                 print("\(name): \(result.quality), mean \(text(result.error.mean)), p95 \(text(result.error.p95)), \(text(seconds, 1)) s")
             } catch {
                 failures += 1
-                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 16))
+                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 18))
                 print("\(name): failed, \(error)")
             }
         }
@@ -131,16 +132,18 @@ do {
     and clipped areas too, and mostly ignores sharpening and noise. "Shadows" is the same for dark tiles, with
     how much too light (+) or dark (-) they are. "Uneven L" is how far brightness is off by area; the camera's
     DRO shows up here. "Detail" is how much more fine detail the JPEG had, and "Color noise" how much more color noise
-    the match had in calm areas; both are corrected in the images. Seconds cover decoding and fitting. Fill in the last column after looking at the compare images (left to right: RAW without match, matched RAW, camera JPEG).
+    the match had in calm areas; both are corrected in the images.
+    All of these judge the color match alone. "Finished" is the image you see, after a local correction that
+    follows the JPEG, so it is no independent test of the method. Seconds cover decoding and fitting. Fill in the last column after looking at the compare images (left to right: RAW without match, matched RAW, camera JPEG).
     The detail images show the center at 100%.
 
-    | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Color noise | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
-    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Color noise | Finished | Finished p95 | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
     \(rows.joined(separator: "\n"))
 
     ## Largest color differences
 
-    The three spots per photo where the average color of a small area is furthest off (Display P3 values).
+    The three small spots per photo where the finished image is furthest off (Display P3 values).
 
     | Photo | Difference | Where | RAW | Matched | Camera JPEG |
     |---|---|---|---|---|---|

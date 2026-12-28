@@ -201,21 +201,56 @@ func learnsColorsThatOnlyOccurInDifficultAreas(patch: SIMD3<Float>, change: SIMD
     #expect(deltaE00(labFromP3(lut.apply(orange)), labFromP3(wanted)) < 1)
 }
 
-@Test func reportsWhereTheColorIsWrong() throws {
-    // The same scene twice, but the camera tints one patch on the right.
-    let raw = testImage(twice: true), plain = testImage(twice: true, look: filmLook)
-    var rgba = plain.rgba
-    for y in 200..<240 { for x in 380..<420 {
-        let i = (y * plain.width + x) * 4
-        rgba[i] = UInt8(clamping: Int(rgba[i]) + 60)
-        rgba[i + 2] = UInt8(clamping: Int(rgba[i + 2]) - 60)
+/// Same matched color, two camera colors: orange prints here, skin there, on a white shirt.
+func shirt(_ print: SIMD3<Float>, _ skin: SIMD3<Float>) -> FloatImage {
+    floatImage(width: 900, height: 600) { x, y in
+        if (300..<330).contains(x) && (200..<240).contains(y) { return print }
+        if (345..<700).contains(x) && (150..<450).contains(y) { return skin }
+        return SIMD3<Float>(0.85, 0.83, 0.80)
+    }
+}
+
+@Test func localCorrectionSeparatesEqualColors() {
+    let same = SIMD3<Float>(0.65, 0.41, 0.28)
+    let orange = SIMD3<Float>(0.74, 0.44, 0.33), skin = SIMD3<Float>(0.64, 0.42, 0.30)
+    let matched = shirt(same, same), camera = shirt(orange, skin)
+    let out = LocalCorrection(matched: matched, jpeg: camera).apply(to: matched).rgba
+    func color(_ x: Int, _ y: Int) -> SIMD3<Float> {
+        let i = (y * 900 + x) * 4
+        return SIMD3(out[i], out[i + 1], out[i + 2])
+    }
+    #expect(deltaE00(labFromP3(same), labFromP3(orange)) > 4)
+    #expect(deltaE00(labFromP3(color(315, 220)), labFromP3(orange)) < 1.5)
+    #expect(deltaE00(labFromP3(color(500, 300)), labFromP3(skin)) < 0.5)
+    #expect(deltaE00(labFromP3(color(100, 100)), labFromP3(SIMD3(0.85, 0.83, 0.80))) < 0.5)
+}
+
+/// Both images come from one exposure, so they share their texture; the camera's is warmer.
+@Test func localCorrectionKeepsTexture() {
+    var random = SplitMix64(state: 11)
+    let grain = (0..<(1200 * 800)).map { _ in Float.random(in: -0.03...0.03, using: &random) }
+    func image(_ tint: SIMD3<Float>) -> FloatImage {
+        floatImage(width: 1200, height: 800) { x, y in
+            let n = grain[y * 1200 + x]
+            return SIMD3<Float>(0.5 + n + Float(x) / 6000, 0.45 + n, 0.4 + n) + tint
+        }
+    }
+    let matched = image(.zero), camera = image(SIMD3(0.04, 0, -0.03))
+    let out = LocalCorrection(matched: matched, jpeg: camera).apply(to: matched)
+    let ratio = roughness(out, plane: 0, left: true) / roughness(matched, plane: 0, left: true)
+    #expect(ratio > 0.95 && ratio < 1.05)
+}
+
+@Test func finalCheckFindsASmallWrongSpot() {
+    let camera = testImage(look: filmLook)
+    var rgba = camera.rgba
+    for y in 200..<206 { for x in 300..<306 {
+        rgba[(y * 480 + x) * 4] = UInt8(clamping: Int(rgba[(y * 480 + x) * 4]) - 60)
     } }
-    let result = try match(raw: raw, jpeg: PixelImage(width: plain.width, height: plain.height, rgba: rgba))
-    let worst = try #require(result.worstSpots.first)
-    // The fit splits the difference, so the patch or its twin on the left comes out worst.
-    #expect(abs(worst.y - 220.0 / 320) < 0.07)
-    #expect(min(abs(worst.x - 400.0 / 480), abs(worst.x - 160.0 / 480)) < 0.05)
-    #expect(result.worstSpots.count == 3 && worst.error > 3)
+    let result = finalCheck(raw: testImage(), matched: PixelImage(width: 480, height: 320, rgba: rgba), camera: camera)
+    #expect(result.error.mean < 0.1 && result.spots.count == 3)
+    #expect(abs(result.spots[0].x - 303.0 / 480) < 0.01 && abs(result.spots[0].y - 203.0 / 320) < 0.01)
+    #expect(result.spots[0].error > 5 && result.spots[1].error == 0)
 }
 
 func floatImage(width: Int = 256, height: Int = 256, _ color: (Int, Int) -> SIMD3<Float>) -> FloatImage {

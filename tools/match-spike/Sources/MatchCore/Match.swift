@@ -45,14 +45,6 @@ public struct ColorError: Sendable {
     }
 }
 
-/// One spot where the match and the camera differ, as average colors of a small area.
-public struct ColorSpot: Sendable {
-    /// Center, as fractions of the width and height from the top left.
-    public let x: Double, y: Double
-    public let raw: SIMD3<Float>, matched: SIMD3<Float>, camera: SIMD3<Float>
-    public let error: Double
-}
-
 public struct MatchResult: Sendable {
     /// Fitted to the whole frame. The scores come from a fit that never saw the held-out blocks.
     public let lut: LUT3D
@@ -62,6 +54,7 @@ public struct MatchResult: Sendable {
     public let error: ColorError
     /// The same pixels without the match, for comparison.
     public let errorBefore: ColorError
+    /// Color cube only, before detail and local correction.
     /// Average color of small tiles anywhere in the frame: texture, noise and sharpening
     /// mostly cancel out, while wrong color in detailed or clipped areas still shows.
     public let errorWithoutTexture: ColorError
@@ -70,8 +63,6 @@ public struct MatchResult: Sendable {
     /// How far the lightness is off by area of the frame, in L units. One cube for the whole
     /// frame cannot follow local processing in the camera, such as DRO, so that ends up here.
     public let localLightness: Double
-    /// The three largest differences, apart from each other.
-    public let worstSpots: [ColorSpot]
     /// Fraction of cube cells with samples of their own.
     public let coverage: Double
     /// Fraction of the frame that is smooth and unclipped.
@@ -140,26 +131,21 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
 
     let tile = max(4, max(jpeg.width, jpeg.height) / 125)
     var tileErrors: [Double] = [], darkErrors: [Double] = [], darkLightness: [Double] = []
-    let tops = Array(stride(from: ys.lowerBound, through: ys.upperBound - tile, by: tile))
-    let lefts = Array(stride(from: xs.lowerBound, through: xs.upperBound - tile, by: tile))
-    var tiles: [(raw: SIMD3<Float>, matched: SIMD3<Float>, camera: SIMD3<Float>)] = []
     let areas = 8
     var areaLightness = [Double](repeating: 0, count: areas * areas), areaTiles = areaLightness
-    for top in tops {
-        for left in lefts {
+    for top in stride(from: ys.lowerBound, through: ys.upperBound - tile, by: tile) {
+        for left in stride(from: xs.lowerBound, through: xs.upperBound - tile, by: tile) {
             let last = tile - 1
             let heldOut = isHeldOut(left, top) && isHeldOut(left + last, top)
                 && isHeldOut(left, top + last) && isHeldOut(left + last, top + last)
-            var matched = SIMD3<Float>.zero, scored = matched, camera = matched, neutral = matched
+            var matched = SIMD3<Float>.zero, scored = matched, camera = matched
             for y in top...(top + last) { for x in left...(left + last) {
                 let r = raw.color(x + dx, y + dy)
-                neutral += r
                 matched += lut.apply(r)
                 if heldOut { scored += trained.apply(r) }
                 camera += jpeg.color(x, y)
             } }
             let count = Float(tile * tile)
-            tiles.append((neutral / count, matched / count, camera / count))
             let cameraLab = labFromP3(camera / count)
             let area = top * areas / jpeg.height * areas + left * areas / jpeg.width
             areaLightness[area] += labFromP3(matched / count).x - cameraLab.x
@@ -174,28 +160,6 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
         }
     }
     guard !tileErrors.isEmpty else { throw MatchError.tooFewSamples(usableCount) }
-    // Spots are three by three tiles, so that misaligned edges do not crowd out real color errors.
-    var spots: [(column: Int, row: Int, spot: ColorSpot)] = []
-    for row in stride(from: 1, to: tops.count - 1, by: 1) { for column in stride(from: 1, to: lefts.count - 1, by: 1) {
-        var raw = SIMD3<Float>.zero, matched = raw, camera = raw
-        for r in (row - 1)...(row + 1) { for c in (column - 1)...(column + 1) {
-            let one = tiles[r * lefts.count + c]
-            raw += one.raw / 9; matched += one.matched / 9; camera += one.camera / 9
-        } }
-        spots.append((column, row, ColorSpot(
-            x: (Double(lefts[column]) + Double(tile) / 2) / Double(jpeg.width),
-            y: (Double(tops[row]) + Double(tile) / 2) / Double(jpeg.height),
-            raw: raw, matched: matched, camera: camera, error: deltaE00(labFromP3(matched), labFromP3(camera))
-        )))
-    } }
-    spots.sort { $0.spot.error > $1.spot.error }
-    var worst: [(column: Int, row: Int, spot: ColorSpot)] = []
-    for candidate in spots where worst.count < 3 {
-        if worst.allSatisfy({ max(abs($0.column - candidate.column), abs($0.row - candidate.row)) > 5 }) {
-            worst.append(candidate)
-        }
-    }
-
     let areaMeans = zip(areaLightness, areaTiles).filter { $1 > 0 }.map { $0 / $1 }
     let areaSquares = areaMeans.map { $0 * $0 }.reduce(0, +)
 
@@ -207,7 +171,6 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
         shadows: darkErrors.count < 20 ? nil
             : (ColorError(darkErrors), darkLightness.reduce(0, +) / Double(darkLightness.count)),
         localLightness: (areaSquares / Double(areaMeans.count)).squareRoot(),
-        worstSpots: worst.map { $0.spot },
         coverage: coverage,
         usable: Double(usableCount) / Double(xs.count * ys.count), alignment: alignment
     )

@@ -33,7 +33,8 @@ The tests use made-up images. They do not cover decoding a real ARW file, which 
 - "Excellent" needs more than 8% coverage, and the plan expects 2 to 5% from one photo. Expect "Good" as the best label in practice until the threshold is tuned.
 - The fit learns from small averages all over the frame, including textured, dark and vivid areas, and works in Display P3 because vivid RAW colors lie outside sRGB. The plan names sRGB for this; that needs a decision if the change holds up on real photos.
 - The mean covers smooth, unclipped areas only. "No texture" covers the whole frame by comparing small averaged tiles. If it is close to the mean, the mean can be trusted for the detailed areas as well. If it is much higher, the color is wrong in the detailed areas.
-- One color cube per photo cannot follow DRO, which brightens shadows by area. "Uneven L" and "Shadows" show how much is left over. For matching, the plan recommends DRO off.
+- One color cube per photo cannot treat two things with the same RAW color differently, but the camera does: an orange print next to skin, a leaf in the shade, DRO. A last step corrects this by area, following the JPEG. "Uneven L", "Shadows" and "No texture" show the cube alone, "Finished" the result.
+- Like the detail step, the local correction needs the camera JPEG and does not carry over to RAW-only photos.
 - Detail and noise are brought to the JPEG's level afterwards, separately for calm and busy areas and for four sizes of detail. That sharpens texture without roughening skin. It needs the camera JPEG, so it does not carry over to RAW-only photos.
 - The color cube is smoothed a little, because a jagged one turns invisible noise into blotches. More smoothing would shift the color of small, distinct objects.
 - Not included: lattice regression (option B), recipe profiles from several pairs, and iPhone/iPad timing.

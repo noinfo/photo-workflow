@@ -81,11 +81,11 @@ func floatPixels(_ image: CIImage, width: Int, height: Int, context: CIContext) 
     return FloatImage(width: width, height: height, rgba: rgba)
 }
 
-/// The full match at the size of the JPEG: color on the GPU, then detail.
-/// shortcut: detail runs on the CPU with about 1 GB at 20 MP, move it to the GPU for the app.
+/// The full match at the size of the JPEG: color on the GPU, then detail, then local correction.
+/// shortcut: the last two run on the CPU with about 1 GB at 20 MP, move it to the GPU for the app.
 public func matchedImage(
     _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
-) -> (image: CIImage, detail: DetailTransfer) {
+) -> (image: CIImage, detail: DetailTransfer, check: (error: ColorError, spots: [ColorSpot])) {
     let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
     let color = floatPixels(
         applying(result.lut, to: resized(raw, width: width, height: height)),
@@ -106,12 +106,16 @@ public func matchedImage(
         ))
     } }
     let detail = DetailTransfer(pieces: pieces)
-    let rgba = detail.apply(to: color).rgba
+    // Last, so that it also evens out what the detail step does to small objects.
+    let detailed = detail.apply(to: color)
+    let rgba = LocalCorrection(matched: detailed, jpeg: camera, shift: (dx, dy)).apply(to: detailed).rgba
     let image = CIImage(
         bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
         size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: matchSpace
     )
-    return (image, detail)
+    let smallWidth = min(300, width), smallHeight = max(1, height * smallWidth / width)
+    func small(_ image: CIImage) -> PixelImage { pixels(image, width: smallWidth, height: smallHeight, context: context) }
+    return (image, detail, finalCheck(raw: small(raw), matched: small(image), camera: small(jpeg)))
 }
 
 /// Applies the cube on the GPU, in the encoded space it was fitted in.
