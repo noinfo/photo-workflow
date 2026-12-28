@@ -169,8 +169,9 @@ Tool: `tools/match-spike`. 16 RX100 VII A pairs, Kodak Gold or no recipe.
 - Developing further from the match (exposure by 1 and 2 stops, white balance), tried on scaled-down copies of three real photos:
   - Running the stored detail and local steps again on the edited photo fails: 2 stops down, white windows turn pink and cyan (color shift up to 8.5 at p95).
   - Keeping what the steps changed on the unedited photo as a factor per pixel in linear light works: at most 1.7 at p95, no halos or color patches seen. The tool does this now (`GainMap`).
-  - Open: highlights. The cube cuts everything to 0...1, so exposure, white balance and highlight recovery have to act before it, in the decode. Whether Apple's decoder then brings back what is white in the JPEG needs a run on real RAWs ("Highlights back" in the report).
-  - Render order that follows: decode with the user's exposure and white balance, lens alignment, cube, gain map, then the other edits. Highlight recovery moves before the cube. 03 §6 needs this change once the run on real RAWs confirms it.
+  - On real A6400 RAWs, by eye on four photos: fine, with a lot of detail recovered in bright areas 2 stops down. Exposure and white balance go into the RAW decode, before the cube cuts to 0...1. Of the three photos with pure white areas, 95%, 83% and 27% of the white showed detail again. The 27% (DSC04959) is measured on the RAW without the match, so the match does not cause it; most likely the sensor was full there.
+  - Known limit: 2 stops up, whites burn out earlier with the match than without it, because the camera's look is brighter and has more contrast. Seen on white clothing in DSC05355.
+  - The render order in 03 §6 follows from this.
 - Open: black and white, more recipes, timing on the iPad and iPhone.
 
 ---

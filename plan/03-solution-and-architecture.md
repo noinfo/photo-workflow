@@ -397,22 +397,25 @@ Every import copies originals into `Projects/<projectID>/Originals/`. The app tr
 ### Order of operations
 
 ```
-1. RAW decode (CIRAWFilter, neutral, highlight recovery)
-2. Exposure + white balance (linear light)
-3. Match LUT (per-image) * matchStrength
+1. RAW decode (CIRAWFilter, neutral) with the user's exposure, white balance and highlight recovery
+2. Lens alignment (measured against the camera JPEG)
+3. Match LUT (per-image), then the gain map (detail and local color) * matchStrength
 4. Tone: highlights, shadows, whites, blacks, contrast
 5. Color: saturation, vibrance, HSL (later)
 6. Local contrast/clarity (later)
 7. Crop + rotation + straighten + flip
-8. Lens correction / CA / vignette (where available)
+8. CA / vignette (where available)
 9. Output sharpening + noise reduction (export only)
 10. Watermark (export only)
 11. Color space conversion + encode
 ```
 
-Why this order:
+Why this order (tested in `tools/match-spike`, see [09-roadmap.md](09-roadmap.md) "Match spike status"):
 
-- Exposure/WB before the LUT, because the LUT was fitted on the neutral decode; changing exposure afterward would break the mapping. The match strength blend is applied in the same space as the fit.
+- Exposure, WB and highlight recovery in the decode, because only the decoder still has what is above white. The LUT cuts everything to 0...1, so a highlights control after it can only darken white, not bring detail back.
+- Lens alignment before the match, because the camera JPEG is already straightened and the gain map belongs to its pixels.
+- The gain map is measured once on the unedited photo and stored. Running the detail and local steps again on an edited photo shifts colors in bright areas.
+- The match strength blend is applied in the same space as the fit.
 - Tone/color after the match, so the user’s adjustments are relative to the matched look.
 - Crop after color, because the LUT is pixel-local and crop does not affect it.
 - Output sharpening/watermark last, so they are not baked into the edit.
