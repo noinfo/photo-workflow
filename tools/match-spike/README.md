@@ -12,7 +12,7 @@ swift run -c release match-spike ~/Pictures/match-test
 
 The folder must hold the pairs directly, with matching names (`DSC01234.ARW` and `DSC01234.JPG`). The photos are only read. Results go to `match-results/` here, or to a second folder you name. If that folder exists, the tool uses the next free name (`match-results-2`), so earlier results stay:
 
-- `report.md`: color difference, coverage and timing per pair, and how many pairs pass. The last column is for your own judgment.
+- `report.md`: color difference, coverage and timing per pair, how many pairs pass, and the three spots per photo with the largest color difference. The last column is for your own judgment.
 - `<name>-compare.jpg`: RAW without match, matched RAW, camera JPEG, side by side.
 - `<name>-detail.jpg`: the same three at 100%, from the center, to judge sharpness.
 - `<name>-matched.jpg`: the matched RAW at the size of the JPEG.
@@ -35,5 +35,5 @@ The tests use made-up images. They do not cover decoding a real ARW file, which 
 - The mean covers smooth, unclipped areas only. "No texture" covers the whole frame by comparing small averaged tiles. If it is close to the mean, the mean can be trusted for the detailed areas as well. If it is much higher, the color is wrong in the detailed areas.
 - One color cube per photo cannot follow DRO, which brightens shadows by area. "Uneven L" and "Shadows" show how much is left over. For matching, the plan recommends DRO off.
 - Detail and noise are brought to the JPEG's level afterwards, separately for calm and busy areas and for four sizes of detail. That sharpens texture without roughening skin. It needs the camera JPEG, so it does not carry over to RAW-only photos.
-- The color cube is kept smooth on purpose. A jagged one turns invisible noise into blotches.
+- The color cube is smoothed a little, because a jagged one turns invisible noise into blotches. More smoothing would shift the color of small, distinct objects.
 - Not included: lattice regression (option B), recipe profiles from several pairs, and iPhone/iPad timing.

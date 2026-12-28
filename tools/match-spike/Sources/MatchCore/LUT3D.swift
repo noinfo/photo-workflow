@@ -56,10 +56,9 @@ public func fitLUT(
         }
     }
 
-    let occupied = totals.count { $0 > 0 }
-    let typical = totals.reduce(0, +) / Float(occupied)
-    // Neighbors count as much as a typical cell, and no cell counts more than twice that.
-    let pull = typical, cap = 2 * typical, towardAffine = 0.01 * typical
+    // In samples: neighbors count as 3, and no cell counts more than 10. Small on purpose, since
+    // a stronger pull drags small, distinct objects toward the common colors around them.
+    let pull: Float = 3, cap: Float = 10, towardAffine: Float = 0.003
     for i in totals.indices where totals[i] > cap {
         sums[i] *= cap / totals[i]
         totals[i] = cap

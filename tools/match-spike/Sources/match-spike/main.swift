@@ -34,6 +34,10 @@ func sideBySide(_ images: [CIImage]) -> CIImage {
     return row
 }
 
+func hex(_ color: SIMD3<Float>) -> String {
+    "#" + (0..<3).map { String(format: "%02X", Int((color[$0] * 255).rounded())) }.joined()
+}
+
 func text(_ value: Double, _ digits: Int = 2) -> String { String(format: "%.\(digits)f", value) }
 
 do {
@@ -54,7 +58,7 @@ do {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
     let context = CIContext()
-    var rows: [String] = [], means: [Double] = [], failures = 0
+    var rows: [String] = [], spotRows: [String] = [], means: [Double] = [], failures = 0
     for name in names {
         autoreleasepool {
             do {
@@ -96,6 +100,12 @@ do {
                 cells += [text(result.coverage * 100, 1) + "%", text(result.usable * 100, 0) + "%"]
                 cells += [text(result.alignment, 3), text(seconds, 1), colorSpace, decoder, ""]
                 rows.append("| " + cells.joined(separator: " | ") + " |")
+                for spot in result.worstSpots {
+                    var spotCells: [String] = [name, text(spot.error, 1)]
+                    spotCells += [text(spot.x * 100, 0) + "% right, " + text(spot.y * 100, 0) + "% down"]
+                    spotCells += [hex(spot.raw), hex(spot.matched), hex(spot.camera)]
+                    spotRows.append("| " + spotCells.joined(separator: " | ") + " |")
+                }
                 print("\(name): \(result.quality), mean \(text(result.error.mean)), p95 \(text(result.error.p95)), \(text(seconds, 1)) s")
             } catch {
                 failures += 1
@@ -127,6 +137,14 @@ do {
     | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Color noise | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
     |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
     \(rows.joined(separator: "\n"))
+
+    ## Largest color differences
+
+    The three spots per photo where the average color of a small area is furthest off (Display P3 values).
+
+    | Photo | Difference | Where | RAW | Matched | Camera JPEG |
+    |---|---|---|---|---|---|
+    \(spotRows.joined(separator: "\n"))
 
     """
     try report.write(to: output.appending(path: "report.md"), atomically: true, encoding: .utf8)

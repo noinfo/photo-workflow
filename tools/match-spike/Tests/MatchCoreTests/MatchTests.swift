@@ -177,6 +177,47 @@ func learnsColorsThatOnlyOccurInDifficultAreas(patch: SIMD3<Float>, change: SIMD
     #expect((after / before).squareRoot() < 1.45)
 }
 
+/// A small orange object in a photo full of browns, greens and blues has to keep its own color.
+@Test func smallDistinctObjectsKeepTheirColor() {
+    var random = SplitMix64(state: 7)
+    func noise() -> SIMD3<Float> {
+        func one() -> Float { (Float.random(in: -1...1, using: &random) + Float.random(in: -1...1, using: &random)) * 0.03 }
+        return SIMD3(one(), one(), one())
+    }
+    let common = [SIMD3<Float>(0.5, 0.35, 0.25), SIMD3(0.35, 0.45, 0.2), SIMD3(0.5, 0.6, 0.75), SIMD3(0.3, 0.28, 0.26)]
+    var raw: [SIMD3<Float>] = [], jpeg: [SIMD3<Float>] = []
+    for i in 0..<200_000 {
+        let c = common[i % common.count] * Float.random(in: 0.4...1.25, using: &random) + noise()
+        raw.append(c.clamped(lowerBound: .zero, upperBound: .one))
+        jpeg.append(filmLook(raw[i]))
+    }
+    let orange = SIMD3<Float>(0.78, 0.42, 0.15), wanted = filmLook(orange) + SIMD3(0.06, 0.05, -0.05)
+    for _ in 0..<100 {
+        let n = noise()
+        raw.append(orange + n)
+        jpeg.append(wanted + n)
+    }
+    let lut = fitLUT(raw: raw, jpeg: jpeg, weights: Array(repeating: 1, count: raw.count)).lut
+    #expect(deltaE00(labFromP3(lut.apply(orange)), labFromP3(wanted)) < 1)
+}
+
+@Test func reportsWhereTheColorIsWrong() throws {
+    // The same scene twice, but the camera tints one patch on the right.
+    let raw = testImage(twice: true), plain = testImage(twice: true, look: filmLook)
+    var rgba = plain.rgba
+    for y in 200..<240 { for x in 380..<420 {
+        let i = (y * plain.width + x) * 4
+        rgba[i] = UInt8(clamping: Int(rgba[i]) + 60)
+        rgba[i + 2] = UInt8(clamping: Int(rgba[i + 2]) - 60)
+    } }
+    let result = try match(raw: raw, jpeg: PixelImage(width: plain.width, height: plain.height, rgba: rgba))
+    let worst = try #require(result.worstSpots.first)
+    // The fit splits the difference, so the patch or its twin on the left comes out worst.
+    #expect(abs(worst.y - 220.0 / 320) < 0.07)
+    #expect(min(abs(worst.x - 400.0 / 480), abs(worst.x - 160.0 / 480)) < 0.05)
+    #expect(result.worstSpots.count == 3 && worst.error > 3)
+}
+
 func floatImage(width: Int = 256, height: Int = 256, _ color: (Int, Int) -> SIMD3<Float>) -> FloatImage {
     var rgba: [Float] = []
     for y in 0..<height { for x in 0..<width {
