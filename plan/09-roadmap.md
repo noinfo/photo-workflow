@@ -157,6 +157,15 @@ Prove the three assumptions that can kill the project, make the repo agent-ready
 
 If the match fails, stop and reassess before writing the app.
 
+### Match spike status (2026-12-28)
+
+Tool: `tools/match-spike`. 16 RX100 VII A pairs, Kodak Gold or no recipe.
+
+- Numbers: all 16 pairs below mean ΔE00 3 (0.96 to 1.84 on held-out areas, color cube alone). Fit about 1 s per pair on the Mac.
+- By eye: color is a go for the RX100 VII A with these looks. Faces are clean; dark leather still differs slightly at 100%, acceptable as a starting point.
+- The first version passed the numbers while visibly missing sand, reds, greens and an orange print. Keep the visual check for every batch.
+- Open: A6400, black and white, more recipes, timing on the iPad and iPhone.
+
 ---
 
 ## 4. Phase 1 — Foundation + ingest (3–4 weeks)

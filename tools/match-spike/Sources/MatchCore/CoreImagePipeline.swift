@@ -108,14 +108,20 @@ public func matchedImage(
     let detail = DetailTransfer(pieces: pieces)
     // Last, so that it also evens out what the detail step does to small objects.
     let detailed = detail.apply(to: color)
-    let rgba = LocalCorrection(matched: detailed, jpeg: camera, shift: (dx, dy)).apply(to: detailed).rgba
+    let finished = LocalCorrection(matched: detailed, jpeg: camera, shift: (dx, dy)).apply(to: detailed)
+    let rgba = finished.rgba
     let image = CIImage(
         bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
         size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: matchSpace
     )
     let smallWidth = min(300, width), smallHeight = max(1, height * smallWidth / width)
-    func small(_ image: CIImage) -> PixelImage { pixels(image, width: smallWidth, height: smallHeight, context: context) }
-    return (image, detail, finalCheck(raw: small(raw), matched: small(image), camera: small(jpeg)))
+    let neutral = floatPixels(raw, width: width, height: height, context: context)
+    let check = finalCheck(
+        raw: neutral.averaged(width: smallWidth, height: smallHeight),
+        matched: finished.averaged(width: smallWidth, height: smallHeight),
+        camera: camera.averaged(width: smallWidth, height: smallHeight, dx: -dx, dy: -dy)
+    )
+    return (image, detail, check)
 }
 
 /// Applies the cube on the GPU, in the encoded space it was fitted in.

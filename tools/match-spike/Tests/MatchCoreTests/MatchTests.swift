@@ -241,6 +241,14 @@ func shirt(_ print: SIMD3<Float>, _ skin: SIMD3<Float>) -> FloatImage {
     #expect(ratio > 0.95 && ratio < 1.05)
 }
 
+@Test func averagingInventsNoDarkSpots() {
+    // Thin bright lines on dark ground, where a sharper filter would dip below the ground.
+    let ground = SIMD3<Float>(0.12, 0.08, 0.05)
+    let image = floatImage(width: 600, height: 400) { x, _ in x % 90 < 6 ? SIMD3<Float>(repeating: 0.95) : ground }
+    let small = image.averaged(width: 50, height: 33)
+    for x in 0..<50 { #expect((small.color(x, 16) - ground).min() > -0.005) }
+}
+
 @Test func finalCheckFindsASmallWrongSpot() {
     let camera = testImage(look: filmLook)
     var rgba = camera.rgba

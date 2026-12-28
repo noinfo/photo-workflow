@@ -111,6 +111,16 @@ private func boxAverage(_ values: [Float], width: Int, height: Int, radius: Int)
 }
 
 extension FloatImage {
+    /// A small version for comparing colors. Plain averages: sharper scaling filters overshoot next
+    /// to bright details and invent dark spots.
+    func averaged(width w: Int, height h: Int, dx: Int = 0, dy: Int = 0) -> PixelImage {
+        var small = FloatImage(width: w, height: h, rgba: [Float](repeating: 0, count: w * h * 4))
+        for (i, color) in reduced(width: w, height: h, dx: dx, dy: dy).enumerated() {
+            for plane in 0..<3 { small.planes[plane].values[i] = color[plane] }
+        }
+        return PixelImage(width: w, height: h, rgba: small.rgba.map { UInt8(($0 * 255).rounded()) })
+    }
+
     /// Averages down to a smaller size, reading from (x + dx, y + dy). Past the edge, the edge repeats.
     func reduced(width w: Int, height h: Int, dx: Int, dy: Int) -> [SIMD3<Float>] {
         var out = [SIMD3<Float>](repeating: .zero, count: w * h)

@@ -157,6 +157,8 @@ A native iPhone/iPad app that does five things well:
 | D-026 | Import from Apple Photos moves from the MVP to v1.1 | Accepted |
 | D-027 | RX100 VII A is the reference camera for import; wireless means "Send to Smartphone" (JPEG), and "Send to Computer" (RAW) is parked | Accepted |
 | D-028 | JPEGs sent over Wi-Fi are joined automatically by their RAWs when the camera or card is next plugged in | Accepted |
+| D-029 | Fit and apply the match in Display P3 instead of sRGB | Proposed |
+| D-030 | Follow the color cube with detail and local color steps that need the camera JPEG | Proposed |
 
 Full rationale and status live in [11-risks-decisions-open-questions.md](plan/11-risks-decisions-open-questions.md).
 
