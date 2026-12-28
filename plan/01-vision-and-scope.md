@@ -141,6 +141,7 @@ These are tie-breakers for design and engineering decisions.
 - Wireless import: Sony "Send to Smartphone" (JPEG), with "Send to Computer" (RAW, not on the RX100 VII A) parked.
 - Culling/rating, face-aware crop, duplicate detection.
 - Shortcuts/Action extension, drag-and-drop from other apps.
+- Carry the match over to another editor, first Lightroom Classic: the untouched RAW plus settings that editor can read. Idea to check: put the color cube into a camera profile. The detail and local color steps (D-030) probably cannot come along, so the look would be less exact.
 - Public App Store distribution, onboarding, support, privacy policy.
 
 ### Explicit non-goals
