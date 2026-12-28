@@ -164,7 +164,9 @@ Tool: `tools/match-spike`. 16 RX100 VII A pairs, Kodak Gold or no recipe.
 - Numbers: all 16 pairs below mean ΔE00 3 (0.96 to 1.84 on held-out areas, color cube alone). Fit about 1 s per pair on the Mac.
 - By eye: color is a go for the RX100 VII A with these looks. Faces are clean; dark leather still differs slightly at 100%, acceptable as a starting point.
 - The first version passed the numbers while visibly missing sand, reds, greens and an orange print. Keep the visual check for every batch.
-- Open: A6400, black and white, more recipes, timing on the iPad and iPhone.
+- A6400, 13 pairs, mostly stock camera colors: all below mean ΔE00 3 (0.92 to 2.37). Two came out blurred toward the edges: the camera had straightened lens distortion in the JPEG, and Apple's decoder had not in the RAW, up to about 2% of the frame. The tool now lines the RAW up with the JPEG first. On scaled-down copies of both photos this removed the blur; the check at full size is open.
+- For the app: a RAW without a JPEG from such a lens stays distorted unless the correction is learned from earlier pairs of the same lens.
+- Open: A6400 at full size, black and white, more recipes, timing on the iPad and iPhone.
 
 ---
 
