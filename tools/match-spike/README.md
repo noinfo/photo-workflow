@@ -36,5 +36,6 @@ The tests use made-up images. They do not cover decoding a real ARW file, which 
 - One color cube per photo cannot treat two things with the same RAW color differently, but the camera does: an orange print next to skin, a leaf in the shade, DRO. A last step corrects this by area, following the JPEG. "Uneven L", "Shadows" and "No texture" show the cube alone, "Finished" the result.
 - Like the detail step, the local correction needs the camera JPEG and does not carry over to RAW-only photos.
 - Detail and noise are brought to the JPEG's level afterwards, separately for calm and busy areas and for four sizes of detail. That sharpens texture without roughening skin. It needs the camera JPEG, so it does not carry over to RAW-only photos.
+- The camera straightens lens distortion in its JPEG, and Apple's decoder does not for every lens. The RAW is first moved onto the JPEG (shift plus radial stretch, up to about 5% of the frame).
 - The color cube is smoothed a little, because a jagged one turns invisible noise into blotches. More smoothing would shift the color of small, distinct objects.
 - Not included: lattice regression (option B), recipe profiles from several pairs, and iPhone/iPad timing.

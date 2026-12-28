@@ -48,8 +48,8 @@ public struct ColorError: Sendable {
 public struct MatchResult: Sendable {
     /// Fitted to the whole frame. The scores come from a fit that never saw the held-out blocks.
     public let lut: LUT3D
-    /// Where jpeg(x, y) is found in the RAW: at (x + dx, y + dy), as fractions of the width.
-    public let shift: SIMD2<Double>
+    /// Brings the RAW onto the JPEG. The cube was fitted after this step.
+    public let alignment: Alignment
     /// Smooth, unclipped pixels: the number the plan's targets use.
     public let error: ColorError
     /// The same pixels without the match, for comparison.
@@ -67,8 +67,6 @@ public struct MatchResult: Sendable {
     public let coverage: Double
     /// Fraction of the frame that is smooth and unclipped.
     public let usable: Double
-    /// Correlation of the center patch, 1 is perfect.
-    public let alignment: Double
 
     /// Thresholds from plan/04 §4.6.
     public var quality: String {
@@ -80,13 +78,13 @@ public struct MatchResult: Sendable {
 }
 
 /// Both images must already be scaled to the same size.
-public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) throws -> MatchResult {
-    precondition(raw.width == jpeg.width && raw.height == jpeg.height)
-    let maxShift = 4
-    let (dx, dy, alignment) = align(raw: raw, jpeg: jpeg, maxShift: maxShift)
+public func match(raw unaligned: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) throws -> MatchResult {
+    precondition(unaligned.width == jpeg.width && unaligned.height == jpeg.height)
+    let alignment = Alignment(raw: unaligned, jpeg: jpeg)
+    let raw = alignment.warped(unaligned)
     let rawSums = AreaSums(raw), jpegSums = AreaSums(jpeg)
-    // Room for the shift plus the averaging window.
-    let border = maxShift + 3
+    // Room for the averaging window, and for edges where the RAW may end early.
+    let border = 7
     let xs = border..<(jpeg.width - border), ys = border..<(jpeg.height - border)
     var random = SplitMix64(state: 1)
 
@@ -98,7 +96,7 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
     var usableCount = 0
     var test: [(x: Int, y: Int)] = []
     for y in ys { for x in xs {
-        guard !isClipped(jpeg, x, y), !isClipped(raw, x + dx, y + dy),
+        guard !isClipped(jpeg, x, y), !isClipped(raw, x, y),
               jpegSums.isSmooth(jpeg, x, y) else { continue }
         usableCount += 1
         if isHeldOut(x, y) { test.append((x, y)) }
@@ -114,7 +112,7 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
     for _ in 0..<maxSamples {
         let x = Int.random(in: xs, using: &random), y = Int.random(in: ys, using: &random)
         let edge = jpegSums.unevenness(x, y) / 4
-        let r = rawSums.mean(x + dx, y + dy, radius: 3), j = jpegSums.mean(x, y, radius: 3)
+        let r = rawSums.mean(x, y, radius: 3), j = jpegSums.mean(x, y, radius: 3)
         let weight = 1 / (1 + edge * edge)
         samples.add(r, j, weight)
         if !isHeldOut(x, y) { training.add(r, j, weight) }
@@ -124,7 +122,7 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
 
     func error(_ lut: LUT3D?) -> ColorError {
         ColorError(test.map { x, y in
-            let r = raw.color(x + dx, y + dy)
+            let r = raw.color(x, y)
             return deltaE00(labFromP3(lut?.apply(r) ?? r), labFromP3(jpeg.color(x, y)))
         })
     }
@@ -140,7 +138,7 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
                 && isHeldOut(left, top + last) && isHeldOut(left + last, top + last)
             var matched = SIMD3<Float>.zero, scored = matched, camera = matched
             for y in top...(top + last) { for x in left...(left + last) {
-                let r = raw.color(x + dx, y + dy)
+                let r = raw.color(x, y)
                 matched += lut.apply(r)
                 if heldOut { scored += trained.apply(r) }
                 camera += jpeg.color(x, y)
@@ -165,14 +163,14 @@ public func match(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) 
 
     return MatchResult(
         lut: lut,
-        shift: SIMD2(Double(dx), Double(dy)) / Double(jpeg.width),
+        alignment: alignment,
         error: error(trained), errorBefore: error(nil),
         errorWithoutTexture: ColorError(tileErrors),
         shadows: darkErrors.count < 20 ? nil
             : (ColorError(darkErrors), darkLightness.reduce(0, +) / Double(darkLightness.count)),
         localLightness: (areaSquares / Double(areaMeans.count)).squareRoot(),
         coverage: coverage,
-        usable: Double(usableCount) / Double(xs.count * ys.count), alignment: alignment
+        usable: Double(usableCount) / Double(xs.count * ys.count)
     )
 }
 
@@ -187,38 +185,6 @@ private struct Samples {
 private func isClipped(_ image: PixelImage, _ x: Int, _ y: Int) -> Bool {
     let i = (y * image.width + x) * 4
     return (0..<3).contains { image.rgba[i + $0] <= 2 || image.rgba[i + $0] >= 250 }
-}
-
-/// The shift where raw(x + dx, y + dy) best lines up with jpeg(x, y).
-func align(raw: PixelImage, jpeg: PixelImage, maxShift: Int) -> (dx: Int, dy: Int, score: Double) {
-    let w = min(512, jpeg.width - 2 * maxShift), h = min(512, jpeg.height - 2 * maxShift)
-    let x0 = (jpeg.width - w) / 2, y0 = (jpeg.height - h) / 2
-    func patch(_ image: PixelImage, _ dx: Int, _ dy: Int) -> [Float] {
-        var values: [Float] = []
-        values.reserveCapacity(w * h)
-        for y in y0..<(y0 + h) { for x in x0..<(x0 + w) { values.append(image.luma(image.color(x + dx, y + dy))) } }
-        let mean = values.reduce(0, +) / Float(values.count)
-        for i in values.indices { values[i] -= mean }
-        return values
-    }
-    func dot(_ a: [Float], _ b: [Float]) -> Double {
-        var sum: Float = 0
-        for i in a.indices { sum += a[i] * b[i] }
-        return Double(sum)
-    }
-    let target = patch(jpeg, 0, 0)
-    let targetPower = dot(target, target)
-    var best = (dx: 0, dy: 0, score: 0.0)
-    // No shift comes first, so a featureless patch stays where it is.
-    let shifts = (-maxShift...maxShift).sorted { abs($0) < abs($1) }
-    for dy in shifts { for dx in shifts {
-        let candidate = patch(raw, dx, dy)
-        let power = targetPower * dot(candidate, candidate)
-        guard power > 0 else { continue }
-        let score = dot(target, candidate) / power.squareRoot()
-        if score > best.score { best = (dx, dy, score) }
-    } }
-    return best
 }
 
 /// Summed-area table per channel, with a leading zero row and column: fast averages of any window.

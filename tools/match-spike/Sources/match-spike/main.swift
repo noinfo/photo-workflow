@@ -99,7 +99,8 @@ do {
                 cells += [text(detail.detail, 1) + "x", text(detail.colorNoise, 1) + "x"]
                 cells += [text(check.error.mean), text(check.error.p95)]
                 cells += [text(result.coverage * 100, 1) + "%", text(result.usable * 100, 0) + "%"]
-                cells += [text(result.alignment, 3), text(seconds, 1), colorSpace, decoder, ""]
+                let moved = result.alignment.largestOffset(width: Int(jpeg.extent.width), height: Int(jpeg.extent.height))
+                cells += [text(result.alignment.score, 3), text(moved * 100, 2) + "%", text(seconds, 1), colorSpace, decoder, ""]
                 rows.append("| " + cells.joined(separator: " | ") + " |")
                 for spot in check.spots {
                     var spotCells: [String] = [name, text(spot.error, 1)]
@@ -110,7 +111,7 @@ do {
                 print("\(name): \(result.quality), mean \(text(result.error.mean)), p95 \(text(result.error.p95)), \(text(seconds, 1)) s")
             } catch {
                 failures += 1
-                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 18))
+                rows.append("| \(name) | Failed: \(error) |" + String(repeating: " |", count: 19))
                 print("\(name): failed, \(error)")
             }
         }
@@ -133,12 +134,14 @@ do {
     how much too light (+) or dark (-) they are. "Uneven L" is how far brightness is off by area; the camera's
     DRO shows up here. "Detail" is how much more fine detail the JPEG had, and "Color noise" how much more color noise
     the match had in calm areas; both are corrected in the images.
-    All of these judge the color match alone. "Finished" is the image you see, after a local correction that
+    All of these judge the color match alone. "Moved" is how far the RAW had
+    to be moved at most to lie on the JPEG, as part of the long edge: above about 0.2% it is lens correction by the
+    camera that Apple's decoder did not do. "Finished" is the image you see, after a local correction that
     follows the JPEG, so it is no independent test of the method. Seconds cover decoding and fitting. Fill in the last column after looking at the compare images (left to right: RAW without match, matched RAW, camera JPEG).
     The detail images show the center at 100%.
 
-    | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Color noise | Finished | Finished p95 | Coverage | Usable | Alignment | Seconds | JPEG color space | RAW decoder | By eye |
-    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | Photo | Quality | Mean | p95 | Before | No texture | No texture p95 | Shadows | Uneven L | Detail | Color noise | Finished | Finished p95 | Coverage | Usable | Alignment | Moved | Seconds | JPEG color space | RAW decoder | By eye |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
     \(rows.joined(separator: "\n"))
 
     ## Largest color differences

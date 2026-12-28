@@ -65,10 +65,51 @@ func recoversAKnownLook(look: @Sendable (SIMD3<Float>) -> SIMD3<Float>) throws {
     }
 }
 
-@Test func findsASmallShift() throws {
-    let result = align(raw: testImage(), jpeg: testImage(shift: (3, -2), look: filmLook), maxShift: 4)
-    #expect(result.dx == 3 && result.dy == -2)
-    #expect(result.score > 0.9)
+/// Texture at all sizes, like foliage, sampled through a lens with the given radial stretch.
+func foliage(width: Int = 1500, height: Int = 1000, stretch: Double = 0, bend: Double = 0, shift: Double = 0,
+             look: (SIMD3<Float>) -> SIMD3<Float> = { $0 }) -> PixelImage {
+    var random = SplitMix64(state: 21)
+    let waves = (0..<40).map { _ in
+        let size = Double.random(in: 5...80, using: &random), angle = Double.random(in: 0...6.283, using: &random)
+        return (kx: cos(angle) / size, ky: sin(angle) / size, phase: Double.random(in: 0...6.283, using: &random))
+    }
+    var rgba: [UInt8] = []
+    rgba.reserveCapacity(width * height * 4)
+    let half = Double(width) / 2
+    for y in 0..<height { for x in 0..<width {
+        let ux = (Double(x) - Double(width - 1) / 2) / half, uy = (Double(y) - Double(height - 1) / 2) / half
+        let r2 = ux * ux + uy * uy, k = 1 + stretch + bend * r2
+        let px = (ux * k + shift) * half, py = uy * k * half
+        var v = 0.0
+        for wave in waves { v += sin(px * wave.kx + py * wave.ky + wave.phase) }
+        let f = Float(0.5 + 0.045 * v)
+        let c = look(SIMD3<Float>(f, 0.15 + 0.7 * f, 0.6 - 0.4 * f)).clamped(lowerBound: .zero, upperBound: .one) * 255
+        rgba += [UInt8(c.x), UInt8(c.y), UInt8(c.z), 255]
+    } }
+    return PixelImage(width: width, height: height, rgba: rgba)
+}
+
+/// Both directions: the JPEG shows a little less than the RAW, or reaches past its edges.
+@Test(arguments: [-1.0, 1.0]) func findsLensDistortion(_ sign: Double) {
+    let stretch = 0.005 * sign, bend = 0.025 * sign
+    let found = Alignment(raw: foliage(), jpeg: foliage(stretch: stretch, bend: bend, shift: 0.002, look: filmLook))
+    #expect(found.score > 0.95)
+    for u in [SIMD2(0.0, 0.0), SIMD2(0.9, 0.1), SIMD2(-0.9, 0.6), SIMD2(0.3, -0.6), SIMD2(-0.95, -0.62)] {
+        let r2 = (u * u).sum(), wanted = u * (stretch + bend * r2) + SIMD2(0.002, 0)
+        let miss = found.offset(u) - wanted
+        // In pixels of a 1500 pixel frame.
+        #expect((miss * miss).sum().squareRoot() * 750 < 0.75)
+    }
+}
+
+@Test func distortedPairsStillMatch() throws {
+    let result = try match(raw: foliage(), jpeg: foliage(stretch: -0.005, bend: -0.025, look: filmLook))
+    #expect(result.errorWithoutTexture.mean < 1)
+}
+
+@Test func alignedPairsStayInPlace() {
+    let found = Alignment(raw: foliage(), jpeg: foliage(look: filmLook))
+    #expect(found.largestOffset(width: 1500, height: 1000) * 1500 < 0.25)
 }
 
 @Test func unrelatedImagesScorePoor() throws {

@@ -87,39 +87,33 @@ public func matchedImage(
     _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
 ) -> (image: CIImage, detail: DetailTransfer, check: (error: ColorError, spots: [ColorSpot])) {
     let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
-    let color = floatPixels(
+    let color = result.alignment.warped(floatPixels(
         applying(result.lut, to: resized(raw, width: width, height: height)),
         width: width, height: height, context: context
-    )
+    ))
     let camera = floatPixels(jpeg, width: width, height: height, context: context)
-    let dx = Int((result.shift.x * Double(width)).rounded()), dy = Int((result.shift.y * Double(width)).rounded())
     // Nine pieces across the frame are enough to measure the detail.
-    let margin = max(abs(dx), abs(dy))
-    let w = min(640, width / 3 - margin), h = min(640, height / 3 - margin)
+    let w = min(640, width / 3), h = min(640, height / 3)
     var pieces: [(matched: FloatImage, jpeg: FloatImage)] = []
     for row in 0..<3 { for column in 0..<3 {
-        let x = margin + (width - 2 * margin - w) * column / 2
-        let y = margin + (height - 2 * margin - h) * row / 2
-        pieces.append((
-            color.cropped(x: x + dx, y: y + dy, width: w, height: h),
-            camera.cropped(x: x, y: y, width: w, height: h)
-        ))
+        let x = (width - w) * column / 2, y = (height - h) * row / 2
+        pieces.append((color.cropped(x: x, y: y, width: w, height: h), camera.cropped(x: x, y: y, width: w, height: h)))
     } }
     let detail = DetailTransfer(pieces: pieces)
     // Last, so that it also evens out what the detail step does to small objects.
     let detailed = detail.apply(to: color)
-    let finished = LocalCorrection(matched: detailed, jpeg: camera, shift: (dx, dy)).apply(to: detailed)
+    let finished = LocalCorrection(matched: detailed, jpeg: camera).apply(to: detailed)
     let rgba = finished.rgba
     let image = CIImage(
         bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
         size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: matchSpace
     )
     let smallWidth = min(300, width), smallHeight = max(1, height * smallWidth / width)
-    let neutral = floatPixels(raw, width: width, height: height, context: context)
+    let neutral = result.alignment.warped(floatPixels(raw, width: width, height: height, context: context))
     let check = finalCheck(
         raw: neutral.averaged(width: smallWidth, height: smallHeight),
         matched: finished.averaged(width: smallWidth, height: smallHeight),
-        camera: camera.averaged(width: smallWidth, height: smallHeight, dx: -dx, dy: -dy)
+        camera: camera.averaged(width: smallWidth, height: smallHeight)
     )
     return (image, detail, check)
 }

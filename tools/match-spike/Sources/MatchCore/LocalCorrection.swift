@@ -14,16 +14,16 @@ public struct LocalCorrection: Sendable {
     /// Lower follows the JPEG closer, higher is calmer. In squared units of the 0...1 range.
     static let calm: Float = 1e-4
 
-    /// `shift` says where jpeg(x, y) is found in `matched`: at (x + dx, y + dy).
-    public init(matched: FloatImage, jpeg: FloatImage, shift: (dx: Int, dy: Int) = (0, 0)) {
+    /// Both images have to be aligned.
+    public init(matched: FloatImage, jpeg: FloatImage) {
         precondition(matched.width == jpeg.width && matched.height == jpeg.height)
         let scale = min(1, Double(Self.mapEdge) / Double(max(matched.width, matched.height)))
         let w = max(1, Int((Double(matched.width) * scale).rounded()))
         let h = max(1, Int((Double(matched.height) * scale).rounded()))
         width = w
         height = h
-        let guide = matched.reduced(width: w, height: h, dx: 0, dy: 0)
-        let camera = jpeg.reduced(width: w, height: h, dx: -shift.dx, dy: -shift.dy)
+        let guide = matched.reduced(width: w, height: h)
+        let camera = jpeg.reduced(width: w, height: h)
         let count = w * h
 
         func average(_ value: (Int) -> Float) -> [Float] {
@@ -113,22 +113,22 @@ private func boxAverage(_ values: [Float], width: Int, height: Int, radius: Int)
 extension FloatImage {
     /// A small version for comparing colors. Plain averages: sharper scaling filters overshoot next
     /// to bright details and invent dark spots.
-    func averaged(width w: Int, height h: Int, dx: Int = 0, dy: Int = 0) -> PixelImage {
+    func averaged(width w: Int, height h: Int) -> PixelImage {
         var small = FloatImage(width: w, height: h, rgba: [Float](repeating: 0, count: w * h * 4))
-        for (i, color) in reduced(width: w, height: h, dx: dx, dy: dy).enumerated() {
+        for (i, color) in reduced(width: w, height: h).enumerated() {
             for plane in 0..<3 { small.planes[plane].values[i] = color[plane] }
         }
-        return PixelImage(width: w, height: h, rgba: small.rgba.map { UInt8(($0 * 255).rounded()) })
+        return PixelImage(small)
     }
 
-    /// Averages down to a smaller size, reading from (x + dx, y + dy). Past the edge, the edge repeats.
-    func reduced(width w: Int, height h: Int, dx: Int, dy: Int) -> [SIMD3<Float>] {
+    /// Averages down to a smaller size.
+    func reduced(width w: Int, height h: Int) -> [SIMD3<Float>] {
         var out = [SIMD3<Float>](repeating: .zero, count: w * h)
         for row in 0..<h { for column in 0..<w {
             let ys = (row * height / h)..<((row + 1) * height / h), xs = (column * width / w)..<((column + 1) * width / w)
             var sum = SIMD3<Float>.zero
             for y in ys { for x in xs {
-                let i = min(max(y + dy, 0), height - 1) * width + min(max(x + dx, 0), width - 1)
+                let i = y * width + x
                 sum += SIMD3(planes[0].values[i], planes[1].values[i], planes[2].values[i])
             } }
             out[row * w + column] = sum / Float(ys.count * xs.count)
