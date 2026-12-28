@@ -166,6 +166,10 @@ Tool: `tools/match-spike`. 16 RX100 VII A pairs, Kodak Gold or no recipe.
 - The first version passed the numbers while visibly missing sand, reds, greens and an orange print. Keep the visual check for every batch.
 - A6400, 13 pairs, mostly stock camera colors: all below mean ΔE00 3 (0.92 to 2.37). Two came out blurred toward the edges: the camera had straightened lens distortion in the JPEG, and Apple's decoder had not in the RAW, up to about 2% of the frame. The tool now lines the RAW up with the JPEG first. On scaled-down copies of both photos this removed the blur; the check at full size is open.
 - For the app: a RAW without a JPEG from such a lens stays distorted unless the correction is learned from earlier pairs of the same lens.
+- Not tested yet: developing further from the matched RAW. The spike only shows that the match looks right with no edits on top. To settle before the render pipeline (03 §6) is built:
+  - Headroom: the spike decodes without extended range and the cube cuts everything to 0...1, so highlights that are white in the JPEG are white after the match. Highlight and shadow recovery would have to act before the cube, not after it as 03 §6 has it, and the decode has to keep the values above white.
+  - The detail and local steps (D-030) are measured once, on the unedited photo. Lens alignment and these measurements can be stored, but whether they still fit after exposure or white balance changes is unknown. Test: match, change exposure by ±1 and ±2 EV and white balance, look for halos, color shifts and lost highlights.
+  - Lens alignment has to run right after the decode, before the local step, not as step 8.
 - Open: A6400 at full size, black and white, more recipes, timing on the iPad and iPhone.
 
 ---
