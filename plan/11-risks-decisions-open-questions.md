@@ -89,6 +89,9 @@ Statuses: Proposed / Accepted / Superseded.
 | D-026 | Import from Apple Photos moves from the MVP to v1.1 | Accepted | The user imports by cable or reader; saves MVP time. | 2026-12-26 |
 | D-027 | RX100 VII A is the reference camera for import; wireless means "Send to Smartphone" (JPEG), and "Send to Computer" (RAW) is parked | Accepted | It is the user's most used camera and does not offer "Send to Computer". | 2026-12-26 |
 | D-028 | JPEGs sent over Wi-Fi are joined automatically by their RAWs when the camera or card is next plugged in | Accepted | Chosen by the user. Fast sharing at the event without a second, separate library later. | 2026-12-26 |
+| D-029 | Fit and apply the match in encoded Display P3 instead of sRGB | Proposed | Vivid RAW reds and greens lie outside sRGB and were cut off before the fit could learn them. Seen in the RX100 VII A match test. Changes 04 §6.1. | 2026-12-28 |
+| D-030 | Follow the color cube with two steps that need the camera JPEG: detail and noise by area, then a local color correction | Proposed | One cube per photo cannot treat two things with the same RAW color differently, and the camera does. Does not carry over to RAW-only photos, so recipe profiles (04 §3.2) stay less exact. For edits on top, both are kept as a gain map from the unedited photo (09). | 2026-12-28 |
+| D-031 | Editing on top of the match happens in this app; the match is a separate, removable layer on the untouched RAW, with the user's edits alongside it. Carrying the match over to another editor (Lightroom Classic today) is a possible later addition | Accepted | The match is the starting point for the user's own developing, not the finished file. Exposure and white balance on top were tested on real A6400 RAWs (09, Match spike status). | 2026-12-28 |
 
 ### Decisions we are not making yet
 

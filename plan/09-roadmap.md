@@ -157,6 +157,23 @@ Prove the three assumptions that can kill the project, make the repo agent-ready
 
 If the match fails, stop and reassess before writing the app.
 
+### Match spike status (2026-12-28)
+
+Tool: `tools/match-spike`. 16 RX100 VII A pairs, Kodak Gold or no recipe.
+
+- Numbers: all 16 pairs below mean ΔE00 3 (0.96 to 1.84 on held-out areas, color cube alone). Fit about 1 s per pair on the Mac.
+- By eye: color is a go for the RX100 VII A with these looks. Faces are clean; dark leather still differs slightly at 100%, acceptable as a starting point.
+- The first version passed the numbers while visibly missing sand, reds, greens and an orange print. Keep the visual check for every batch.
+- A6400, 13 pairs, stock camera colors: all below mean ΔE00 3 (0.92 to 1.56). By eye: go. Two photos were blurred toward the edges at first: the camera had straightened lens distortion in the JPEG, and Apple's decoder had not in the RAW, about 2% of the frame. The tool now lines the RAW up with the JPEG first; at full size the edges are good and the center is sharp enough.
+- For the app: a RAW without a JPEG from such a lens stays distorted unless the correction is learned from earlier pairs of the same lens.
+- Developing further from the match (exposure by 1 and 2 stops, white balance), tried on scaled-down copies of three real photos:
+  - Running the stored detail and local steps again on the edited photo fails: 2 stops down, white windows turn pink and cyan (color shift up to 8.5 at p95).
+  - Keeping what the steps changed on the unedited photo as a factor per pixel in linear light works: at most 1.7 at p95, no halos or color patches seen. The tool does this now (`GainMap`).
+  - On real A6400 RAWs, by eye on four photos: fine, with a lot of detail recovered in bright areas 2 stops down. Exposure and white balance go into the RAW decode, before the cube cuts to 0...1. Of the three photos with pure white areas, 95%, 83% and 27% of the white showed detail again. The 27% (DSC04959) is measured on the RAW without the match, so the match does not cause it; most likely the sensor was full there.
+  - Known limit: 2 stops up, whites burn out earlier with the match than without it, because the camera's look is brighter and has more contrast. Seen on white clothing in DSC05355.
+  - The render order in 03 §6 follows from this.
+- Open: black and white, more recipes, timing on the iPad and iPhone.
+
 ---
 
 ## 4. Phase 1 — Foundation + ingest (3–4 weeks)
