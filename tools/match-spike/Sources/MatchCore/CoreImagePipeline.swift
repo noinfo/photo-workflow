@@ -9,7 +9,9 @@ public let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 public let matchSpace = CGColorSpace(name: CGColorSpace.displayP3)!
 
 /// The one neutral RAW decode. Fit and apply must both start from this image.
-public func neutralRAW(_ url: URL) throws -> (image: CIImage, decoder: String) {
+/// Edits belong in here, before the color cube: only the decoder still has what is above white.
+/// `exposure` is in stops, `warmth` in kelvin on top of the white balance as shot.
+public func neutralRAW(_ url: URL, exposure: Float = 0, warmth: Float = 0) throws -> (image: CIImage, decoder: String) {
     guard let filter = CIRAWFilter(imageURL: url) else {
         throw MatchError.cannotDecode(url.lastPathComponent)
     }
@@ -17,6 +19,8 @@ public func neutralRAW(_ url: URL) throws -> (image: CIImage, decoder: String) {
     filter.localToneMapAmount = 0
     filter.sharpnessAmount = 0
     filter.extendedDynamicRangeAmount = 0
+    if exposure != 0 { filter.exposure += exposure }
+    if warmth != 0 { filter.neutralTemperature += warmth }
     // The camera JPEG is lens corrected, so the RAW must be too.
     if filter.isLensCorrectionSupported { filter.isLensCorrectionEnabled = true }
     guard let image = filter.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else {
@@ -116,6 +120,52 @@ public func matchedImage(
         camera: camera.averaged(width: smallWidth, height: smallHeight)
     )
     return (image, detail, check)
+}
+
+/// The matched photo with edits on top, next to the same edits without the match.
+public struct EditTest {
+    public let name: String
+    public let matched: CIImage
+    public let plain: CIImage
+}
+
+/// Develops the RAW again with different exposure and white balance and puts the match on top,
+/// at a small size. `finished` is the result of `matchedImage`.
+public func editTests(
+    _ result: MatchResult, finished: CIImage, raw: URL, width: Int, height: Int, context: CIContext
+) throws -> (tests: [EditTest], recovered: Double?) {
+    func small(_ image: CIImage) -> FloatImage {
+        floatPixels(image, width: width, height: height, context: context)
+    }
+    func developed(_ exposure: Float, _ warmth: Float) throws -> (plain: FloatImage, cube: FloatImage) {
+        let image = try neutralRAW(raw, exposure: exposure, warmth: warmth).image
+        let size = resized(image, width: width, height: height)
+        return (result.alignment.warped(small(size)), result.alignment.warped(small(applying(result.lut, to: size))))
+    }
+    func picture(_ image: FloatImage) -> CIImage {
+        let rgba = image.rgba
+        return CIImage(
+            bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
+            size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: matchSpace
+        )
+    }
+    let neutral = try developed(0, 0)
+    let gain = GainMap(cube: neutral.cube, finished: small(finished))
+    let edits: [(name: String, exposure: Float, warmth: Float)] = [
+        ("-2 stops", -2, 0), ("-1 stop", -1, 0), ("unedited", 0, 0), ("+1 stop", 1, 0), ("+2 stops", 2, 0),
+        ("cooler", 0, -1000), ("warmer", 0, 1000),
+    ]
+    var tests: [EditTest] = []
+    var recovered: Double?
+    for edit in edits {
+        let photo = try edit.name == "unedited" ? neutral : developed(edit.exposure, edit.warmth)
+        if edit.exposure == -2 {
+            recovered = recoveredHighlights(neutral: PixelImage(neutral.plain), darker: PixelImage(photo.plain))
+        }
+        let matched = gain.apply(to: photo.cube)
+        tests.append(EditTest(name: edit.name, matched: picture(matched), plain: picture(photo.plain)))
+    }
+    return (tests, recovered)
 }
 
 /// Applies the cube on the GPU, in the encoded space it was fitted in.

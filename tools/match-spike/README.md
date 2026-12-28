@@ -15,6 +15,7 @@ The folder must hold the pairs directly, with matching names (`DSC01234.ARW` and
 - `report.md`: color difference, coverage and timing per pair, how many pairs pass, and the three spots per photo with the largest color difference. The last column is for your own judgment.
 - `<name>-compare.jpg`: RAW without match, matched RAW, camera JPEG, side by side.
 - `<name>-detail.jpg`: the same three at 100%, from the center, to judge sharpness.
+- `<name>-edits.jpg`: the photo developed further, 2 stops and 1 stop darker, unedited, 1 and 2 stops brighter, cooler, warmer. Top row on the match, bottom row without it. "Highlights back" in the report belongs to it.
 - `<name>-matched.jpg`: the matched RAW at the size of the JPEG.
 
 This repository is public. Keep photos and results out of it; `.gitignore` here blocks the usual file types.
@@ -35,6 +36,7 @@ The tests use made-up images. They do not cover decoding a real ARW file, which 
 - The mean covers smooth, unclipped areas only. "No texture" covers the whole frame by comparing small averaged tiles. If it is close to the mean, the mean can be trusted for the detailed areas as well. If it is much higher, the color is wrong in the detailed areas.
 - One color cube per photo cannot treat two things with the same RAW color differently, but the camera does: an orange print next to skin, a leaf in the shade, DRO. A last step corrects this by area, following the JPEG. "Uneven L", "Shadows" and "No texture" show the cube alone, "Finished" the result.
 - Like the detail step, the local correction needs the camera JPEG and does not carry over to RAW-only photos.
+- Edits go into the RAW decode, before the color cube. The detail and local steps are not run again on the edited photo: what they changed on the unedited one is kept as a factor per pixel in linear light (`GainMap`). Running them again turned white windows pink and cyan 2 stops down.
 - Detail and noise are brought to the JPEG's level afterwards, separately for calm and busy areas and for four sizes of detail. That sharpens texture without roughening skin. It needs the camera JPEG, so it does not carry over to RAW-only photos.
 - The camera straightens lens distortion in its JPEG, and Apple's decoder does not for every lens. The RAW is first moved onto the JPEG (shift plus radial stretch, up to about 5% of the frame).
 - The color cube is smoothed a little, because a jagged one turns invisible noise into blotches. More smoothing would shift the color of small, distinct objects.

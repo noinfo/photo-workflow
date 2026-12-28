@@ -390,3 +390,43 @@ func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
     let d = a - b
     return max(abs(d.x), abs(d.y), abs(d.z))
 }
+
+@Test func gainMapCarriesTheLookToOtherExposures() {
+    // The camera lightens and warms the right half. A brighter or darker photo needs the same factor.
+    let width = 64, height = 16
+    func scene(_ exposure: Float, camera: Bool) -> FloatImage {
+        var rgba: [Float] = []
+        for y in 0..<height { for x in 0..<width {
+            let light = 0.02 + 0.2 * Float(y) / Float(height)
+            let look: SIMD3<Float> = camera && x >= width / 2 ? SIMD3(1.5, 1.2, 0.9) : SIMD3(1, 1, 1)
+            for channel in 0..<3 { rgba.append(pow(light * exposure * look[channel], 1 / 2.4) * 1.055 - 0.055) }
+            rgba.append(1)
+        } }
+        return FloatImage(width: width, height: height, rgba: rgba)
+    }
+    let map = GainMap(cube: scene(1, camera: false), finished: scene(1, camera: true))
+    for exposure: Float in [0.25, 0.5, 1, 2, 3] {
+        let out = map.apply(to: scene(exposure, camera: false)).rgba
+        let wanted = scene(exposure, camera: true).rgba
+        #expect(zip(out, wanted).allSatisfy { abs($0 - $1) < 0.02 })
+    }
+}
+
+@Test func gainMapStaysCalmInBlackAndWhite() {
+    func flat(_ v: Float) -> FloatImage {
+        FloatImage(width: 4, height: 4, rgba: (0..<16).flatMap { _ in [v, v, v, 1] })
+    }
+    // Black that the detail step lifted a little must not explode when brightened.
+    #expect(GainMap(cube: flat(0), finished: flat(0.02)).apply(to: flat(0.1)).rgba[0] < 0.14)
+    #expect(abs(GainMap(cube: flat(1), finished: flat(1)).apply(to: flat(0.6)).rgba[0] - 0.6) < 0.001)
+}
+
+@Test func tellsRecoveredFromLostHighlights() {
+    func image(_ value: (Int) -> UInt8) -> PixelImage {
+        PixelImage(width: 100, height: 10, rgba: (0..<1000).flatMap { i in [UInt8](repeating: value(i % 100), count: 3) + [255] })
+    }
+    let white = image { _ in 255 }
+    #expect(recoveredHighlights(neutral: white, darker: image { _ in 140 }) == 0)
+    #expect(recoveredHighlights(neutral: white, darker: image { UInt8(80 + $0) })! > 0.8)
+    #expect(recoveredHighlights(neutral: image { _ in 200 }, darker: image { _ in 100 }) == nil)
+}

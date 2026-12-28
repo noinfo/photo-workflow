@@ -164,13 +164,14 @@ Tool: `tools/match-spike`. 16 RX100 VII A pairs, Kodak Gold or no recipe.
 - Numbers: all 16 pairs below mean ΔE00 3 (0.96 to 1.84 on held-out areas, color cube alone). Fit about 1 s per pair on the Mac.
 - By eye: color is a go for the RX100 VII A with these looks. Faces are clean; dark leather still differs slightly at 100%, acceptable as a starting point.
 - The first version passed the numbers while visibly missing sand, reds, greens and an orange print. Keep the visual check for every batch.
-- A6400, 13 pairs, mostly stock camera colors: all below mean ΔE00 3 (0.92 to 2.37). Two came out blurred toward the edges: the camera had straightened lens distortion in the JPEG, and Apple's decoder had not in the RAW, up to about 2% of the frame. The tool now lines the RAW up with the JPEG first. On scaled-down copies of both photos this removed the blur; the check at full size is open.
+- A6400, 13 pairs, stock camera colors: all below mean ΔE00 3 (0.92 to 1.56). By eye: go. Two photos were blurred toward the edges at first: the camera had straightened lens distortion in the JPEG, and Apple's decoder had not in the RAW, about 2% of the frame. The tool now lines the RAW up with the JPEG first; at full size the edges are good and the center is sharp enough.
 - For the app: a RAW without a JPEG from such a lens stays distorted unless the correction is learned from earlier pairs of the same lens.
-- Not tested yet: developing further from the matched RAW. The spike only shows that the match looks right with no edits on top. To settle before the render pipeline (03 §6) is built:
-  - Headroom: the spike decodes without extended range and the cube cuts everything to 0...1, so highlights that are white in the JPEG are white after the match. Highlight and shadow recovery would have to act before the cube, not after it as 03 §6 has it, and the decode has to keep the values above white.
-  - The detail and local steps (D-030) are measured once, on the unedited photo. Lens alignment and these measurements can be stored, but whether they still fit after exposure or white balance changes is unknown. Test: match, change exposure by ±1 and ±2 EV and white balance, look for halos, color shifts and lost highlights.
-  - Lens alignment has to run right after the decode, before the local step, not as step 8.
-- Open: A6400 at full size, black and white, more recipes, timing on the iPad and iPhone.
+- Developing further from the match (exposure by 1 and 2 stops, white balance), tried on scaled-down copies of three real photos:
+  - Running the stored detail and local steps again on the edited photo fails: 2 stops down, white windows turn pink and cyan (color shift up to 8.5 at p95).
+  - Keeping what the steps changed on the unedited photo as a factor per pixel in linear light works: at most 1.7 at p95, no halos or color patches seen. The tool does this now (`GainMap`).
+  - Open: highlights. The cube cuts everything to 0...1, so exposure, white balance and highlight recovery have to act before it, in the decode. Whether Apple's decoder then brings back what is white in the JPEG needs a run on real RAWs ("Highlights back" in the report).
+  - Render order that follows: decode with the user's exposure and white balance, lens alignment, cube, gain map, then the other edits. Highlight recovery moves before the cube. 03 §6 needs this change once the run on real RAWs confirms it.
+- Open: black and white, more recipes, timing on the iPad and iPhone.
 
 ---
 
