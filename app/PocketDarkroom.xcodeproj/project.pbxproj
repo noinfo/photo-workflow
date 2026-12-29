@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 71;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -24,7 +24,6 @@
 		31833542732A202BC14C2E1C /* PhotoGrid.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoGrid.swift; sourceTree = "<group>"; };
 		59E2BD83A06D3DD079546F57 /* PocketDarkroomApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PocketDarkroomApp.swift; sourceTree = "<group>"; };
 		6AB4171ED2FAF7DA7A42566F /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
-		8335EA3E73C54EBDF7042CB2 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PocketDarkroom.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		96CCD264CB3A05DC84C6C5D2 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Thumbnails.swift; sourceTree = "<group>"; };
@@ -57,7 +56,6 @@
 				A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */,
 				96CCD264CB3A05DC84C6C5D2 /* Info.plist */,
 			);
-			name = PocketDarkroom;
 			path = PocketDarkroom;
 			sourceTree = "<group>";
 		};
@@ -118,11 +116,9 @@
 				Base,
 			);
 			mainGroup = 8DB7EC777768B0D2F8A4341D;
-			minimizedProjectReferenceProxies = 0;
 			packageReferences = (
 				DF9B9A46E0C872C5E93C2184 /* XCLocalSwiftPackageReference "DarkroomKit" */,
 			);
-			preferredProjectObjectVersion = 100;
 			productRefGroup = 540148D7037452863E6CCF02 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -166,6 +162,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Q5FZ5RUWG4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PocketDarkroom/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Darkroom";
@@ -307,6 +304,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Q5FZ5RUWG4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PocketDarkroom/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Darkroom";
