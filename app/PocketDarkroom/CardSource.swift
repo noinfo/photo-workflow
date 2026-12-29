@@ -20,10 +20,13 @@ final class CardWatcher: NSObject, @unchecked Sendable {
 
     /// Asks for permission the first time.
     func start() {
+        // The simulator has no camera support, and crashes on this call.
+        #if !targetEnvironment(simulator)
         browser.requestContentsAuthorization { @Sendable [self] _ in
             // Searching after a refusal does no harm, it just finds nothing.
             DispatchQueue.main.async { self.browser.start() }
         }
+        #endif
     }
 
     private func update(_ change: (inout [CardSource]) -> Void) {
