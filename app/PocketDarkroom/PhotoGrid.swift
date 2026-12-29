@@ -26,13 +26,13 @@ struct PhotoGrid: View {
                 .padding(.horizontal)
             }
             // Nothing before the width is known.
-            let photos = width > 0 ? visible : [], spacing = 2.0
+            let shown = width > 0 ? visible : [], spacing = 2.0
             LazyVStack(alignment: .leading, spacing: spacing) {
                 ForEach(galleryRows(
-                    aspects: photos.map(shape), width: width, height: sizeClass == .compact ? 130 : 190, spacing: spacing
+                    aspects: shown.map(shape), width: width, height: sizeClass == .compact ? 130 : 190, spacing: spacing
                 ), id: \.self) { row in
                     HStack(spacing: spacing) {
-                        ForEach(photos[row.photos]) { photo in
+                        ForEach(shown[row.photos]) { photo in
                             tile(photo).frame(width: shape(photo) * row.height, height: row.height)
                         }
                     }
