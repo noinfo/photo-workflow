@@ -68,7 +68,9 @@ swift test --package-path app/DarkroomKit
 swift test --package-path app/DarkroomKit --filter resumesAfterUnplugging
 ```
 
-`Core` and `Ingest` also build and test on Linux, with `libsqlite3-dev` installed. There is no app test target yet; the app target holds only screens and the connection to the system.
+`Core` and `Ingest` also build and test on Linux, with `libsqlite3-dev` installed. The app target holds only screens and the connection to the system; its UI tests in `app/PocketDarkroomUITests` run in a simulator.
+
+GitHub runs one job per pull request push (`.github/workflows/app.yml`) with the tests of the app and the match. Free Macs are scarce and a run without one fails, so collect changes into few pushes. `tools/device-spike` is finished and no longer built there.
 
 Use a simulator for layout/logic. Use the iPhone 16 Pro and iPad Pro 12.9" M1 for RAW performance, color, card-reader, iCloud, and print checks.
 

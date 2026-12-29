@@ -1,11 +1,15 @@
 name: app
 
+# One job for everything, because free Macs are scarce and every run without one fails with an email.
 on:
   pull_request:
     paths: ["app/**", "tools/match-spike/**", ".github/workflows/app.yml"]
-  push:
-    branches: [main]
-    paths: ["app/**", "tools/match-spike/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+# A newer push replaces the run of the one before it.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -13,13 +17,12 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: app
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - run: swift test --package-path DarkroomKit
-      - run: |
+      - run: swift test --package-path app/DarkroomKit
+      - run: swift test --package-path tools/match-spike -c release -Xswiftc -enable-testing
+      - working-directory: app
+        run: |
           device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[]] | map(select(.name | startswith("iPad"))) | last.udid')
           xcodebuild test -project PocketDarkroom.xcodeproj -scheme PocketDarkroom -destination "id=$device" CODE_SIGNING_ALLOWED=NO
