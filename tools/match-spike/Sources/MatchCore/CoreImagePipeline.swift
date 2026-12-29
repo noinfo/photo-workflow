@@ -12,6 +12,13 @@ public let matchSpace = CGColorSpace(name: CGColorSpace.displayP3)!
 /// Edits belong in here, before the color cube: only the decoder still has what is above white.
 /// `exposure` is in stops, `warmth` in kelvin on top of the white balance as shot.
 public func neutralRAW(_ url: URL, exposure: Float = 0, warmth: Float = 0) throws -> (image: CIImage, decoder: String) {
+    let filter = try neutralFilter(url)
+    if exposure != 0 { filter.exposure += exposure }
+    if warmth != 0 { filter.neutralTemperature += warmth }
+    return (try developed(filter, url), filter.decoderVersion.rawValue)
+}
+
+func neutralFilter(_ url: URL) throws -> CIRAWFilter {
     guard let filter = CIRAWFilter(imageURL: url) else {
         throw MatchError.cannotDecode(url.lastPathComponent)
     }
@@ -19,14 +26,16 @@ public func neutralRAW(_ url: URL, exposure: Float = 0, warmth: Float = 0) throw
     filter.localToneMapAmount = 0
     filter.sharpnessAmount = 0
     filter.extendedDynamicRangeAmount = 0
-    if exposure != 0 { filter.exposure += exposure }
-    if warmth != 0 { filter.neutralTemperature += warmth }
     // The camera JPEG is lens corrected, so the RAW must be too.
     if filter.isLensCorrectionSupported { filter.isLensCorrectionEnabled = true }
+    return filter
+}
+
+func developed(_ filter: CIRAWFilter, _ url: URL) throws -> CIImage {
     guard let image = filter.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else {
         throw MatchError.cannotDecode(url.lastPathComponent)
     }
-    return (image, filter.decoderVersion.rawValue)
+    return image
 }
 
 /// Core Image converts from the embedded profile; without one it assumes sRGB.

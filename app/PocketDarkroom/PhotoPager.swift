@@ -9,6 +9,9 @@ struct PhotoPager: View {
     @State private var current: String?
     @State private var photos: [Photo] = []
     @State private var showsCamera = false
+    /// Nil while not editing.
+    @State private var edits: Edits?
+    @State private var edited: UIImage?
 
     init(projectID: String, first: String) {
         self.projectID = projectID
@@ -26,23 +29,48 @@ struct PhotoPager: View {
         .navigationTitle(photo?.name.uppercased() ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            Button(edits == nil ? "Edit" : "Done") { edits = edits == nil ? photo?.edits : nil }
+                .disabled(photo?.raw == nil)
             Toggle("Show camera JPEG", systemImage: "camera", isOn: $showsCamera)
                 .disabled(photo?.raw == nil || photo?.jpeg == nil)
         }
+        .safeAreaInset(edge: .bottom) {
+            if let edits, let raw = photo?.raw {
+                EditPanel(edits: Binding { self.edits ?? edits } set: { self.edits = $0 }) { model.save($0, ofRAW: raw) }
+            }
+        }
+        .task(id: edits) { await showEdits() }
         .task(id: model.revision) {
             guard let library = model.library else { return }
             let id = projectID
             do { photos = try await offMain { try library.photos(in: id) } } catch { model.error = message(error) }
         }
-        .task(id: [current, "\(photos.isEmpty)"]) { await prepareNext() }
+        .task(id: [current, "\(photos.isEmpty)", "\(edits == nil)"]) { await prepareNext() }
+    }
+
+    private func showEdits() async {
+        guard let edits, let photo, let raw = photo.raw, let library = model.library else {
+            edited = nil
+            return
+        }
+        do {
+            let image = try await Matcher.shared.show(raw, matchedTo: photo.jpeg, edits: edits, in: library)
+            // Also if the slider has moved on, or nothing would change until it rests.
+            if self.edits != nil { edited = UIImage(cgImage: image) }
+        } catch is CancellationError {
+        } catch {
+            self.edits = nil
+            model.error = "This photo cannot be edited. \(reason(error))"
+        }
     }
 
     /// So that the next swipe does not have to wait. The photo on screen always goes first.
     private func prepareNext() async {
-        guard let library = model.library, let index = photos.firstIndex(where: { $0.id == current }) else { return }
+        // Nothing may hold up the sliders.
+        guard edits == nil, let library = model.library, let index = photos.firstIndex(where: { $0.id == current }) else { return }
         for photo in photos[index...].prefix(2) {
             guard let raw = photo.raw, !Task.isCancelled else { continue }
-            _ = try? await Matcher.shared.develop(raw, matchedTo: photo.jpeg, in: library)
+            _ = try? await Matcher.shared.develop(raw, matchedTo: photo.jpeg, edits: photo.edits, in: library)
         }
     }
 
@@ -50,7 +78,8 @@ struct PhotoPager: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(photos) { photo in
-                    PhotoPage(photo: photo, isCurrent: photo.id == current, showsCamera: showsCamera)
+                    PhotoPage(photo: photo, isCurrent: photo.id == current, showsCamera: showsCamera,
+                              edited: photo.id == current ? edited : nil)
                         .containerRelativeFrame([.horizontal, .vertical])
                 }
             }
@@ -58,6 +87,7 @@ struct PhotoPager: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $current)
+        .scrollDisabled(edits != nil)
         .scrollIndicators(.hidden)
     }
 }
@@ -67,13 +97,15 @@ private struct PhotoPage: View {
     let photo: Photo
     let isCurrent: Bool
     let showsCamera: Bool
+    /// The newest state while editing.
+    let edited: UIImage?
     @State private var camera: UIImage?
     @State private var developed: UIImage?
     @State private var problem: String?
     @State private var isHolding = false
 
     private struct Work: Equatable {
-        let raw: String?, jpeg: String?, isCurrent: Bool
+        let raw: String?, jpeg: String?, edits: Edits, isCurrent: Bool
     }
 
     private var comparing: Bool { (isHolding || showsCamera) && camera != nil }
@@ -82,13 +114,14 @@ private struct PhotoPage: View {
         if photo.raw == nil { return "JPEG only" }
         if let problem { return problem }
         if comparing, developed != nil { return "Camera JPEG" }
-        if photo.jpeg == nil { return developed == nil ? "Developing the RAW…" : "RAW without a JPEG to match" }
-        return developed == nil ? "Camera JPEG · matching the RAW…" : "RAW, matched · hold to compare"
+        let suffix = photo.edits == Edits() ? "" : ", edited"
+        if photo.jpeg == nil { return developed == nil ? "Developing the RAW…" : "RAW without a JPEG to match" + suffix }
+        return developed == nil ? "Camera JPEG · matching the RAW…" : "RAW, matched\(suffix) · hold to compare"
     }
 
     var body: some View {
         ZStack {
-            if let image = comparing ? camera : developed ?? camera {
+            if let image = comparing ? camera : edited ?? developed ?? camera {
                 Image(uiImage: image).resizable().scaledToFit()
             } else if problem == nil {
                 ProgressView()
@@ -108,7 +141,7 @@ private struct PhotoPage: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(photo.name), \(caption)")
         .accessibilityAddTraits(.isImage)
-        .task(id: Work(raw: photo.raw?.id, jpeg: photo.jpeg?.id, isCurrent: isCurrent)) { await load() }
+        .task(id: Work(raw: photo.raw?.id, jpeg: photo.jpeg?.id, edits: photo.edits, isCurrent: isCurrent)) { await load() }
         // The stack keeps pages that were left, and a hundred open photos would not fit in memory.
         .onDisappear {
             camera = nil
@@ -128,20 +161,25 @@ private struct PhotoPage: View {
         }
         guard let raw = photo.raw else { return }
         do {
-            let file = library.preview(ofRAW: raw, matchedTo: photo.jpeg)
+            let file = library.preview(ofRAW: raw, matchedTo: photo.jpeg, edits: photo.edits)
             // The neighbors only show what is already finished.
-            if isCurrent { _ = try await Matcher.shared.develop(raw, matchedTo: photo.jpeg, in: library) }
+            if isCurrent {
+                _ = try await Matcher.shared.develop(raw, matchedTo: photo.jpeg, edits: photo.edits, in: library)
+            }
             let image = try await offMain { FileManager.default.fileExists(atPath: file.path) ? picture(file) : nil }
             guard !Task.isCancelled else { return }
             developed = image
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
-            // The match explains itself in its description, system errors do not.
-            let reason = error is any CustomNSError || error is CocoaError ? error.localizedDescription : "\(error)"
-            problem = "The RAW could not be developed: \(reason)"
+            problem = "The RAW could not be developed: \(reason(error))"
         }
     }
+}
+
+/// The match explains itself in its description, system errors do not.
+private func reason(_ error: any Error) -> String {
+    error is any CustomNSError || error is CocoaError ? error.localizedDescription : "\(error)"
 }
 
 /// UIKit's long press, because SwiftUI's stops the scroll view from swiping.
