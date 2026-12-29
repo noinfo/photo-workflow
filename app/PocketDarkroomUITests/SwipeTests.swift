@@ -1,14 +1,42 @@
 import XCTest
 
+@MainActor
 final class SwipeTests: XCTestCase {
-    @MainActor func testSwipingShowsTheNextPhoto() {
+    private func openPhoto30(_ orientation: UIDeviceOrientation) -> XCUIApplication {
+        XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.launchArguments = ["-demo"]
         app.launch()
-        XCTAssert(app.navigationBars["DEMO1"].waitForExistence(timeout: 60), app.debugDescription)
-        app.swipeLeft()
-        XCTAssert(app.navigationBars["DEMO2"].waitForExistence(timeout: 10), app.debugDescription)
-        app.swipeRight()
-        XCTAssert(app.navigationBars["DEMO1"].waitForExistence(timeout: 10), app.debugDescription)
+        expect(30, app, wait: 90)
+        return app
     }
+
+    private func expect(_ number: Int, _ app: XCUIApplication, wait: Double = 10, line: UInt = #line) {
+        XCTAssert(app.navigationBars["DEMO\(number)"].waitForExistence(timeout: wait), app.debugDescription, line: line)
+    }
+
+    /// As a finger does it: across half the screen, not a flick.
+    private func drag(_ app: XCUIApplication, from: Double, to: Double) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)),
+            withVelocity: 600, thenHoldForDuration: 0
+        )
+    }
+
+    private func swipeAround(_ orientation: UIDeviceOrientation) {
+        let app = openPhoto30(orientation)
+        app.swipeLeft()
+        expect(31, app)
+        drag(app, from: 0.8, to: 0.2)
+        expect(32, app)
+        drag(app, from: 0.2, to: 0.8)
+        expect(31, app)
+        // Comparing must not leave anything behind that stops the next swipe.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
+        drag(app, from: 0.8, to: 0.2)
+        expect(32, app)
+    }
+
+    func testSwipingUpright() { swipeAround(.portrait) }
+    func testSwipingSideways() { swipeAround(.landscapeLeft) }
 }
