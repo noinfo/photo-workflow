@@ -18,7 +18,7 @@ public func neutralRAW(_ url: URL, exposure: Float = 0, warmth: Float = 0) throw
     return (try developed(filter, url), filter.decoderVersion.rawValue)
 }
 
-private func neutralFilter(_ url: URL) throws -> CIRAWFilter {
+func neutralFilter(_ url: URL) throws -> CIRAWFilter {
     guard let filter = CIRAWFilter(imageURL: url) else {
         throw MatchError.cannotDecode(url.lastPathComponent)
     }
@@ -31,7 +31,7 @@ private func neutralFilter(_ url: URL) throws -> CIRAWFilter {
     return filter
 }
 
-private func developed(_ filter: CIRAWFilter, _ url: URL) throws -> CIImage {
+func developed(_ filter: CIRAWFilter, _ url: URL) throws -> CIImage {
     guard let image = filter.outputImage, !image.extent.isEmpty, !image.extent.isInfinite else {
         throw MatchError.cannotDecode(url.lastPathComponent)
     }
@@ -156,46 +156,6 @@ public func checkedMatch(
         camera: camera.averaged(width: smallWidth, height: smallHeight)
     )
     return (picture(finished), detail, check)
-}
-
-/// A photo opened for editing: every change develops the RAW again and puts the match on top.
-public final class EditablePhoto {
-    private let url: URL, filter: CIRAWFilter, context: CIContext
-    private let width: Int, height: Int
-    private let exposure: Float, temperature: Float, tint: Float
-    private var match: (fit: MatchFit, gain: GainMap)?
-
-    /// `fit` and `finished`, the image from `matchedImage`, are nil for a RAW without a JPEG.
-    public init(_ url: URL, longEdge: Int, match: (fit: MatchFit, finished: CIImage)?, context: CIContext) throws {
-        self.url = url
-        self.context = context
-        filter = try neutralFilter(url)
-        filter.scaleFactor = min(1, Float(longEdge) / Float(max(filter.nativeSize.width, filter.nativeSize.height)))
-        (exposure, temperature, tint) = (filter.exposure, filter.neutralTemperature, filter.neutralTint)
-        let size = try match?.finished.extent.size ?? developed(filter, url).extent.size
-        (width, height) = (Int(size.width), Int(size.height))
-        if let match {
-            // Measured against this smaller development, so that without edits the result is the finished match.
-            let finished = floatPixels(match.finished, width: width, height: height, context: context)
-            self.match = try (match.fit, GainMap(cube: cube(match.fit), finished: finished))
-        }
-    }
-
-    private func cube(_ fit: MatchFit) throws -> FloatImage {
-        let raw = try resized(developed(filter, url), width: width, height: height)
-        return fit.alignment.warped(floatPixels(applying(fit.lut, to: raw), width: width, height: height, context: context))
-    }
-
-    /// `exposure` is in stops. `warmth` and `tint` go from -100 to 100, toward yellow and toward magenta.
-    public func image(exposure: Double, warmth: Double, tint: Double) throws -> CIImage {
-        filter.exposure = self.exposure + Float(exposure)
-        // In mired, where equal steps look equally big in any light. 100 is about from daylight to shade.
-        let warmer = 1e6 / min(max(1e6 / temperature - Float(warmth) * 0.6, 20), 500)
-        filter.neutralTemperature = warmth == 0 ? temperature : warmer
-        filter.neutralTint = self.tint + Float(tint)
-        guard let match else { return try resized(developed(filter, url), width: width, height: height) }
-        return try picture(match.gain.apply(to: cube(match.fit)))
-    }
 }
 
 /// The matched photo with edits on top, next to the same edits without the match.

@@ -78,6 +78,22 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(distance(average(try photo.image(exposure: 0, warmth: 0, tint: 0)), unedited) < 0.002)
 }
 
+@Test func gpuPutsTheMatchInTheSamePlace() throws {
+    let context = CIContext(), source = FloatImage(testImage())
+    // Clearly off in x, y and toward the edges, so that a wrong sign or direction shows.
+    var alignment = Alignment()
+    alignment.terms = [0.02, -0.03, 0.01, 0.01, 0.005]
+    let cube = alignment.warped(source)
+    let gain = GainMap(cube: cube, finished: FloatImage(testImage(look: filmLook)))
+    let wanted = PixelImage(gain.apply(to: cube))
+    let image = try matched(ciImage(testImage()), alignment, gain: gain.image)
+    let out = pixels(image, width: source.width, height: source.height, context: context)
+    var far = 0
+    for y in 0..<source.height { for x in 0..<source.width where distance(out.color(x, y), wanted.color(x, y)) > 0.03 { far += 1 } }
+    // Only hard edges may differ, because the two blend neighboring pixels differently.
+    #expect(Double(far) / Double(source.width * source.height) < 0.05)
+}
+
 @Test func refusesDifferentShapes() {
     let raw = ciImage(testImage())
     let square = raw.cropped(to: CGRect(x: 0, y: 0, width: 320, height: 320))

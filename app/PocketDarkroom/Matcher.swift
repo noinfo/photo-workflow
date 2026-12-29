@@ -13,9 +13,13 @@ actor Matcher {
     /// shortcut: too small to judge sharpness at 100%, raise it once the last steps of the match run on the GPU.
     static let longEdge = 2048
     private let context = CIContext(options: [.cacheIntermediates: false])
+    /// Remembers the opened RAW, so that a slider only repeats what it changes.
+    private let editContext = CIContext(options: [.cacheIntermediates: true])
 
     /// The photo that was edited last. Only one, because it keeps several hundred MB.
-    private var editing: (raw: Asset, jpeg: Asset?, photo: EditablePhoto)?
+    private var editing: (raw: Asset, jpeg: Asset?, photo: EditablePhoto)? {
+        didSet { if editing == nil { editContext.clearCaches() } }
+    }
 
     /// Writes the result to a file and returns it. Finished photos are not matched again.
     func develop(_ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> URL {
@@ -29,7 +33,8 @@ actor Matcher {
                 ? try match(raw, to: jpeg, in: library).image
                 : try editable(raw, matchedTo: jpeg, in: library).image(edits)
             let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-            guard let data = context.jpegRepresentation(of: image, colorSpace: matchSpace, options: [quality: 0.95]) else {
+            let renderer = edits == Edits() ? context : editContext
+            guard let data = renderer.jpegRepresentation(of: image, colorSpace: matchSpace, options: [quality: 0.95]) else {
                 throw CocoaError(.fileWriteUnknown)
             }
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -47,7 +52,7 @@ actor Matcher {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             let image = try photo.image(edits)
-            guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
+            guard let pixels = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)")
@@ -62,7 +67,7 @@ actor Matcher {
         let matched = try jpeg.map { try match(raw, to: $0, in: library) }
         let photo = try EditablePhoto(
             library.original(raw), longEdge: Self.longEdge,
-            match: matched.flatMap { result in result.fit.map { (fit: $0, finished: result.image) } }, context: context
+            match: matched.flatMap { result in result.fit.map { (fit: $0, finished: result.image) } }, context: editContext
         )
         editing = (raw, jpeg, photo)
         return photo
