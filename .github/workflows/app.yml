@@ -2,10 +2,10 @@ name: app
 
 on:
   pull_request:
-    paths: ["app/**", ".github/workflows/app.yml"]
+    paths: ["app/**", "tools/match-spike/**", ".github/workflows/app.yml"]
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/app.yml"]
+    paths: ["app/**", "tools/match-spike/**", ".github/workflows/app.yml"]
 
 permissions:
   contents: read
@@ -21,13 +21,13 @@ jobs:
       - uses: actions/checkout@v5
       - run: swift test --package-path DarkroomKit
       - run: >-
-          xcodebuild build -project PocketDarkroom.xcodeproj -scheme PocketDarkroom
+          xcodebuild build -configuration Release -project PocketDarkroom.xcodeproj -scheme PocketDarkroom
           -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: The app starts and keeps running
         run: |
           device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[]] | map(select(.name | startswith("iPad"))) | last.udid')
           xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/PocketDarkroom.app
+          xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/PocketDarkroom.app
           pid=$(xcrun simctl launch "$device" pocketdarkroom.app | awk '{print $2}')
           sleep 15
           xcrun simctl io "$device" screenshot build/start.png

@@ -7,30 +7,34 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		276508A64D0C9F12AE2EAED6 /* PocketDarkroomApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59E2BD83A06D3DD079546F57 /* PocketDarkroomApp.swift */; };
-		2CCC1E3A4A7568D130E27898 /* BackgroundImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E041CC10B2F2151D949E7DD /* BackgroundImport.swift */; };
 		44E45C10EBF5443A8EB24EBC /* DarkroomKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0A66BC97577B6E76E0C3CD18 /* DarkroomKit */; };
-		7174E02172AE2D23C52EC8E5 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AB4171ED2FAF7DA7A42566F /* AppModel.swift */; };
-		C308501795691DC88BAF9EF0 /* Thumbnails.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */; };
-		C62A7427885D4C3C2DF303E8 /* ImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DBA53D607962981B34D8D8 /* ImportView.swift */; };
-		E2E21BC01019C404F3A4EDB5 /* CardSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE2A090B5BB93787A6E4005 /* CardSource.swift */; };
-		E2FD1DE89A195F05FD849410 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6374E248CEFF238BF5AD7B4 /* ProjectsView.swift */; };
-		F6A3982541A9E39AA2A3867E /* PhotoGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31833542732A202BC14C2E1C /* PhotoGrid.swift */; };
+		5761B68F3C8F2DCD4BA23EDB /* MatchCore in Frameworks */ = {isa = PBXBuildFile; productRef = E251E602E4BBDE9A0377266B /* MatchCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		0DE2A090B5BB93787A6E4005 /* CardSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardSource.swift; sourceTree = "<group>"; };
-		1E041CC10B2F2151D949E7DD /* BackgroundImport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BackgroundImport.swift; sourceTree = "<group>"; };
-		31833542732A202BC14C2E1C /* PhotoGrid.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoGrid.swift; sourceTree = "<group>"; };
-		59E2BD83A06D3DD079546F57 /* PocketDarkroomApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PocketDarkroomApp.swift; sourceTree = "<group>"; };
-		6AB4171ED2FAF7DA7A42566F /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
-		8335EA3E73C54EBDF7042CB2 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PocketDarkroom.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		96CCD264CB3A05DC84C6C5D2 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Thumbnails.swift; sourceTree = "<group>"; };
-		C6374E248CEFF238BF5AD7B4 /* ProjectsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
-		F4DBA53D607962981B34D8D8 /* ImportView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImportView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		BADE04593371C364ED57C5E2 /* Exceptions for "PocketDarkroom" folder in "PocketDarkroom" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 2906361698AB53F36C691461 /* PocketDarkroom */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		EB031CE519105D961502171D /* PocketDarkroom */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BADE04593371C364ED57C5E2 /* Exceptions for "PocketDarkroom" folder in "PocketDarkroom" target */,
+			);
+			path = PocketDarkroom;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		D41DC4E2AA6F169FEA1469A8 /* Frameworks */ = {
@@ -38,29 +42,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				44E45C10EBF5443A8EB24EBC /* DarkroomKit in Frameworks */,
+				5761B68F3C8F2DCD4BA23EDB /* MatchCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		31F9973395B6C756E39C3D03 /* PocketDarkroom */ = {
-			isa = PBXGroup;
-			children = (
-				6AB4171ED2FAF7DA7A42566F /* AppModel.swift */,
-				1E041CC10B2F2151D949E7DD /* BackgroundImport.swift */,
-				0DE2A090B5BB93787A6E4005 /* CardSource.swift */,
-				F4DBA53D607962981B34D8D8 /* ImportView.swift */,
-				31833542732A202BC14C2E1C /* PhotoGrid.swift */,
-				59E2BD83A06D3DD079546F57 /* PocketDarkroomApp.swift */,
-				C6374E248CEFF238BF5AD7B4 /* ProjectsView.swift */,
-				A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */,
-				96CCD264CB3A05DC84C6C5D2 /* Info.plist */,
-			);
-			name = PocketDarkroom;
-			path = PocketDarkroom;
-			sourceTree = "<group>";
-		};
 		540148D7037452863E6CCF02 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -73,7 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				540148D7037452863E6CCF02 /* Products */,
-				31F9973395B6C756E39C3D03 /* PocketDarkroom */,
+				EB031CE519105D961502171D /* PocketDarkroom */,
 			);
 			sourceTree = "<group>";
 		};
@@ -92,9 +80,13 @@
 			);
 			dependencies = (
 			);
+			fileSystemSynchronizedGroups = (
+				EB031CE519105D961502171D /* PocketDarkroom */,
+			);
 			name = PocketDarkroom;
 			packageProductDependencies = (
 				0A66BC97577B6E76E0C3CD18 /* DarkroomKit */,
+				E251E602E4BBDE9A0377266B /* MatchCore */,
 			);
 			productName = PocketDarkroom;
 			productReference = 84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */;
@@ -121,6 +113,7 @@
 			minimizedProjectReferenceProxies = 0;
 			packageReferences = (
 				DF9B9A46E0C872C5E93C2184 /* XCLocalSwiftPackageReference "DarkroomKit" */,
+				77566C313E61621F35942A69 /* XCLocalSwiftPackageReference "match-spike" */,
 			);
 			preferredProjectObjectVersion = 100;
 			productRefGroup = 540148D7037452863E6CCF02 /* Products */;
@@ -147,14 +140,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7174E02172AE2D23C52EC8E5 /* AppModel.swift in Sources */,
-				2CCC1E3A4A7568D130E27898 /* BackgroundImport.swift in Sources */,
-				E2E21BC01019C404F3A4EDB5 /* CardSource.swift in Sources */,
-				C62A7427885D4C3C2DF303E8 /* ImportView.swift in Sources */,
-				F6A3982541A9E39AA2A3867E /* PhotoGrid.swift in Sources */,
-				276508A64D0C9F12AE2EAED6 /* PocketDarkroomApp.swift in Sources */,
-				E2FD1DE89A195F05FD849410 /* ProjectsView.swift in Sources */,
-				C308501795691DC88BAF9EF0 /* Thumbnails.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -352,6 +337,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		77566C313E61621F35942A69 /* XCLocalSwiftPackageReference "match-spike" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../tools/match-spike";
+		};
 		DF9B9A46E0C872C5E93C2184 /* XCLocalSwiftPackageReference "DarkroomKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = DarkroomKit;
@@ -362,6 +351,10 @@
 		0A66BC97577B6E76E0C3CD18 /* DarkroomKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DarkroomKit;
+		};
+		E251E602E4BBDE9A0377266B /* MatchCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MatchCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

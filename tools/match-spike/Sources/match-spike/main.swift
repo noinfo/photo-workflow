@@ -68,7 +68,7 @@ do {
                 let result = try match(raw: raw, jpeg: jpeg, context: context)
                 let seconds = (ContinuousClock.now - start) / .seconds(1)
 
-                let (matched, detail, check) = matchedImage(result, raw: raw, jpeg: jpeg, context: context)
+                let (matched, detail, check) = checkedMatch(result, raw: raw, jpeg: jpeg, context: context)
                 try write(matched, "\(name)-matched.jpg", context)
                 // Left to right: RAW without match, matched RAW, camera JPEG.
                 let height = 1200

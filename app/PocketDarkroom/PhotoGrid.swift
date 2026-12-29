@@ -21,7 +21,10 @@ struct PhotoGrid: View {
                 .padding(.horizontal)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 2)], spacing: 2) {
-                ForEach(showsAttention && !model.isImporting ? attention : photos) { PhotoTile(photo: $0) }
+                ForEach(showsAttention && !model.isImporting ? attention : photos) { photo in
+                    NavigationLink(value: Place.photo(photo.id, project: projectID)) { PhotoTile(photo: photo) }
+                        .buttonStyle(.plain)
+                }
             }
         }
         .navigationTitle(model.projects.first { $0.id == projectID }?.name ?? "")

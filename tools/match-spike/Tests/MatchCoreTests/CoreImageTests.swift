@@ -41,7 +41,7 @@ func ciImage(_ image: PixelImage) -> CIImage {
 @Test func matchedImageKeepsSizeAndPlace() throws {
     let context = CIContext(), source = testImage(), look = testImage(look: filmLook)
     let result = try match(raw: source, jpeg: look)
-    let image = matchedImage(result, raw: ciImage(source), jpeg: ciImage(look), context: context).image
+    let image = matchedImage(result, raw: ciImage(source), jpeg: ciImage(look), context: context)
     let out = pixels(image, width: source.width, height: source.height, context: context)
     #expect(distance(out.color(100, 40), look.color(100, 40)) < 0.03)
     #expect(distance(out.color(400, 290), look.color(400, 290)) < 0.03)
