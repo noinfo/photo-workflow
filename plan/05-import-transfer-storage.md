@@ -279,7 +279,7 @@ Photos are recognized by camera, name, and capture time (§4), so this also work
 
 Start with the RX100 VII A. Use a card with about 20 RAW+JPEG pairs, one RAW-only photo, a burst, and a video. Record results in [12-research-notes.md](12-research-notes.md).
 
-**Status (2026-12-26):** no test has been run yet. The cable test below comes first.
+**Status (2026-12-29):** the card reader works on the iPad without picking a folder, see the results under "With a small test app". The cable test below has not been run yet.
 
 ### First: the RX100 VII A cable test
 
@@ -310,6 +310,19 @@ Shows whether the cable route works at all. Needs the camera, its micro-USB cabl
 | 8 | Leave the camera connected for 10 minutes | Does it go to sleep, disconnect, or run low on battery? |
 
 ### With a small test app
+
+The app is in `tools/device-spike`; its README says what to tap for each test.
+
+**Results, iPad, iPadOS 27.2.1, 2026-12-29:**
+
+- Test 9, card reader: works. iOS asked for permission and granted it. The card appeared as a mass storage camera, and the list of 99 ARW and 99 JPG was complete after 4 s.
+- Speed: 10 files, 155 MB, in 1.7 s (89 MB/s), all with the expected size. At that rate 100 pairs of this size take about 35 s.
+- `mediaFiles` lists the ARW files itself, and also attaches each one to its JPG. The import must not count them twice.
+- Test 10, exact copies: all 198 files are byte-identical to the card. Comparing them read the card again and took 70 s for 2.8 GB, twice as long as copying.
+- Test 11, unplugged during a copy: the running file fails with `com.apple.ImageCaptureCore` -9934, then the removal is reported. After plugging in again, the finished files were skipped and the rest was fetched.
+- Test 13, in the background: without a background task the copy stops at once and goes on by itself when the app returns. The file that was running took the whole minute, no file was lost, and all sizes were right. These copies were not compared byte by byte. The import needs `BGContinuedProcessingTask` (section on background copying), and should keep the screen on while it runs.
+- For the real import: `requestDownload` writes the file itself, so §3 cannot hash while copying with it. To check first in Phase 1: read through `requestReadData` in pieces, hash them, and write the file ourselves. Otherwise a check against the card means reading it twice.
+- Open: test 12 with the card unplugged in between (only matters for the folder picker fallback), the cable, and the iPhone.
 
 | # | Test | What it decides |
 |---|---|---|
