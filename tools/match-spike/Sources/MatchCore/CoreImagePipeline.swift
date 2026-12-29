@@ -70,7 +70,7 @@ private func sameSize(
     let scale = min(maxEdge, longEdge(raw), longEdge(jpeg)) / longEdge(jpeg)
     let width = Int((jpeg.extent.width * scale).rounded())
     let height = Int((jpeg.extent.height * scale).rounded())
-    return (
+    return try (
         pixels(raw, width: width, height: height, context: context),
         pixels(jpeg, width: width, height: height, context: context)
     )
@@ -89,39 +89,48 @@ public func resized(_ image: CIImage, width: Int, height: Int) -> CIImage {
     return filter.outputImage!.cropped(to: bounds)
 }
 
-func pixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> PixelImage {
+/// A render that runs out of memory only writes to the log and leaves the pixels empty. All images here are opaque, so
+/// that shows in the alpha. Without this check a black photo would be matched and saved.
+private func checkRendered<Value: Numeric>(_ rgba: [Value]) throws {
+    // Spread over the image, because it may be rendered in pieces.
+    guard stride(from: 3, to: rgba.count, by: 4 * 997).allSatisfy({ rgba[$0] != .zero }) else { throw MatchError.renderFailed }
+}
+
+func pixels(_ image: CIImage, width: Int, height: Int, context: CIContext) throws -> PixelImage {
     var rgba = [UInt8](repeating: 0, count: width * height * 4)
     context.render(
         resized(image, width: width, height: height), toBitmap: &rgba, rowBytes: width * 4,
         bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBA8, colorSpace: matchSpace
     )
+    try checkRendered(rgba)
     return PixelImage(width: width, height: height, rgba: rgba)
 }
 
-func floatPixels(_ image: CIImage, width: Int, height: Int, context: CIContext) -> FloatImage {
+func floatPixels(_ image: CIImage, width: Int, height: Int, context: CIContext) throws -> FloatImage {
     var rgba = [Float](repeating: 0, count: width * height * 4)
     context.render(
         resized(image, width: width, height: height), toBitmap: &rgba, rowBytes: width * 16,
         bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBAf, colorSpace: matchSpace
     )
+    try checkRendered(rgba)
     return FloatImage(width: width, height: height, rgba: rgba)
 }
 
 /// The full match at the size of the JPEG: color on the GPU, then detail, then local correction.
 /// shortcut: the last two run on the CPU with about 1 GB at 20 MP, move them to the GPU for a zoomable full size.
-public func matchedImage(_ fit: MatchFit, raw: CIImage, jpeg: CIImage, context: CIContext) -> CIImage {
-    picture(finished(fit, raw: raw, jpeg: jpeg, context: context).image)
+public func matchedImage(_ fit: MatchFit, raw: CIImage, jpeg: CIImage, context: CIContext) throws -> CIImage {
+    try picture(finished(fit, raw: raw, jpeg: jpeg, context: context).image)
 }
 
 private func finished(
     _ fit: MatchFit, raw: CIImage, jpeg: CIImage, context: CIContext
-) -> (image: FloatImage, camera: FloatImage, detail: DetailTransfer) {
+) throws -> (image: FloatImage, camera: FloatImage, detail: DetailTransfer) {
     let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
-    let color = fit.alignment.warped(floatPixels(
+    let color = try fit.alignment.warped(floatPixels(
         applying(fit.lut, to: resized(raw, width: width, height: height)),
         width: width, height: height, context: context
     ))
-    let camera = floatPixels(jpeg, width: width, height: height, context: context)
+    let camera = try floatPixels(jpeg, width: width, height: height, context: context)
     // Nine pieces across the frame are enough to measure the detail, at most a quarter of it in all.
     let w = min(640, width / 6), h = min(640, height / 6)
     var pieces: [(matched: FloatImage, jpeg: FloatImage)] = []
@@ -145,11 +154,11 @@ private func picture(_ image: FloatImage) -> CIImage {
 /// The full match, and how far it still is from the camera JPEG.
 public func checkedMatch(
     _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
-) -> (image: CIImage, detail: DetailTransfer, check: (error: ColorError, spots: [ColorSpot])) {
+) throws -> (image: CIImage, detail: DetailTransfer, check: (error: ColorError, spots: [ColorSpot])) {
     let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
-    let (finished, camera, detail) = finished(result.fit, raw: raw, jpeg: jpeg, context: context)
+    let (finished, camera, detail) = try finished(result.fit, raw: raw, jpeg: jpeg, context: context)
     let smallWidth = min(300, width), smallHeight = max(1, height * smallWidth / width)
-    let neutral = result.alignment.warped(floatPixels(raw, width: width, height: height, context: context))
+    let neutral = try result.alignment.warped(floatPixels(raw, width: width, height: height, context: context))
     let check = finalCheck(
         raw: neutral.averaged(width: smallWidth, height: smallHeight),
         matched: finished.averaged(width: smallWidth, height: smallHeight),
@@ -170,16 +179,16 @@ public struct EditTest {
 public func editTests(
     _ result: MatchResult, finished: CIImage, raw: URL, width: Int, height: Int, context: CIContext
 ) throws -> (tests: [EditTest], recovered: Double?) {
-    func small(_ image: CIImage) -> FloatImage {
-        floatPixels(image, width: width, height: height, context: context)
+    func small(_ image: CIImage) throws -> FloatImage {
+        try floatPixels(image, width: width, height: height, context: context)
     }
     func developed(_ exposure: Float, _ warmth: Float) throws -> (plain: FloatImage, cube: FloatImage) {
         let image = try neutralRAW(raw, exposure: exposure, warmth: warmth).image
         let size = resized(image, width: width, height: height)
-        return (result.alignment.warped(small(size)), result.alignment.warped(small(applying(result.lut, to: size))))
+        return try (result.alignment.warped(small(size)), result.alignment.warped(small(applying(result.lut, to: size))))
     }
     let neutral = try developed(0, 0)
-    let gain = GainMap(cube: neutral.cube, finished: small(finished))
+    let gain = try GainMap(cube: neutral.cube, finished: small(finished))
     let edits: [(name: String, exposure: Float, warmth: Float)] = [
         ("-2 stops", -2, 0), ("-1 stop", -1, 0), ("unedited", 0, 0), ("+1 stop", 1, 0), ("+2 stops", 2, 0),
         ("cooler", 0, -1000), ("warmer", 0, 1000),

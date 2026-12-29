@@ -25,6 +25,7 @@ public enum MatchError: Error, Equatable, CustomStringConvertible {
     case aspectMismatch(raw: Double, jpeg: Double)
     case tooFewSamples(Int)
     case cannotDecode(String)
+    case renderFailed
 
     public var description: String {
         switch self {
@@ -32,6 +33,7 @@ public enum MatchError: Error, Equatable, CustomStringConvertible {
             "shapes differ (RAW \(raw), JPEG \(jpeg)): crop mode, digital zoom, or the wrong file"
         case let .tooFewSamples(n): "only \(n) usable pixels: too much clipping, noise or detail"
         case let .cannotDecode(name): "cannot decode \(name)"
+        case .renderFailed: "the graphics memory ran out"
         }
     }
 }

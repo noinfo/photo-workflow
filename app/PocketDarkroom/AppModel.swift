@@ -100,7 +100,7 @@ final class AppModel {
     func matchAll(in projectID: String) {
         guard let library, !isImporting else { return }
         pauseMatching()
-        matchWork = Task(priority: .utility) { [previous = matchWork] in
+        matchWork = Task { [previous = matchWork] in
             await previous?.value
             guard let photos = try? await offMain({ try library.unmatched(in: projectID) }) else { return }
             for (index, photo) in photos.enumerated() {

@@ -21,12 +21,12 @@ public final class EditablePhoto {
         let size = try match?.finished.extent.size ?? developed(filter, url).extent.size
         (width, height) = (Int(size.width), Int(size.height))
         if let match {
-            func pixels(_ image: CIImage) -> FloatImage {
-                floatPixels(image, width: width, height: height, context: context)
+            func pixels(_ image: CIImage) throws -> FloatImage {
+                try floatPixels(image, width: width, height: height, context: context)
             }
             // Measured on what this object itself shows, so that without edits the result is the finished match.
             let cube = try pixels(placed(raw(), match.fit, gain: CIImage(color: .white).cropped(to: bounds)))
-            self.match = (match.fit, GainMap(cube: cube, finished: pixels(match.finished)).image)
+            self.match = try (match.fit, GainMap(cube: cube, finished: pixels(match.finished)).image)
         }
     }
 

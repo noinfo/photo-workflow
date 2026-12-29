@@ -78,6 +78,8 @@ actor Matcher {
     }
 
     private func match(_ raw: Asset, to jpeg: Asset?, in library: Library) throws {
+        // Core Image keeps what it needed for each photo. After about 60 of them that was 6 GB, and the app stopped.
+        defer { context.clearCaches() }
         let clock = ContinuousClock(), start = clock.now, target = library.preview(ofRAW: raw, matchedTo: jpeg)
         // Both are opened once and kept as pixels. Otherwise Core Image does it again for each use below.
         let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000))
@@ -87,7 +89,7 @@ actor Matcher {
         let decoded = clock.now
         let camera = try fixed(Self.small(cameraJPEG(library.original(jpeg)), longEdge: 3000))
         let fit = try fitMatch(raw: neutral, jpeg: camera, context: context)
-        let image = matchedImage(fit, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
+        let image = try matchedImage(fit, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
         // Best quality, because edits build on this file: brightened shadows would show the usual JPEG blocks.
         try write(image, to: target, quality: 1, with: context)
         try fit.data().write(to: library.match(ofRAW: raw, to: jpeg), options: .atomic)
