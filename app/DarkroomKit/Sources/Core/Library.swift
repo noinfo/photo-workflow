@@ -158,7 +158,21 @@ public final class Library: Sendable {
     public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?, edits: Edits = Edits()) -> URL {
         let edited = edits == Edits() ? "" : "-edit_\(edits.exposure)_\(edits.warmth)_\(edits.tint)"
         return folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
-            .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-1\(edited).jpg")
+            .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-2\(edited).jpg")
+    }
+
+    /// What the match needs to be put on an edited photo, next to its preview.
+    public func match(ofRAW raw: Asset, to jpeg: Asset) -> URL {
+        preview(ofRAW: raw, matchedTo: jpeg).deletingPathExtension().appendingPathExtension("match")
+    }
+
+    /// Pairs whose match is not finished yet, or was made by an older version.
+    public func unmatched(in projectID: String) throws -> [Photo] {
+        try photos(in: projectID).filter { photo in
+            guard let raw = photo.raw, let jpeg = photo.jpeg else { return false }
+            return ![preview(ofRAW: raw, matchedTo: jpeg), match(ofRAW: raw, to: jpeg)]
+                .allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
+        }
     }
 
     /// Clears the previews of earlier edits, or they pile up with every change.

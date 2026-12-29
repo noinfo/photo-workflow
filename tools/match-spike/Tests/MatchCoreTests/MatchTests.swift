@@ -391,6 +391,20 @@ func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
     return max(abs(d.x), abs(d.y), abs(d.z))
 }
 
+@Test func aStoredMatchIsTheSame() throws {
+    var fit = fitMatch(raw: testImage(), jpeg: testImage(look: filmLook))
+    var alignment = fit.alignment
+    alignment.terms = [0.01, -0.02, 0.003, 0.004, -0.005]
+    fit = MatchFit(lut: fit.lut, alignment: alignment, coverage: fit.coverage)
+    let data = try fit.data(), copy = try MatchFit(data: data)
+    #expect(copy.lut.size == fit.lut.size && copy.lut.values == fit.lut.values)
+    #expect(copy.alignment.terms == alignment.terms && copy.alignment.score == alignment.score)
+    #expect(copy.coverage == fit.coverage)
+    // A damaged file must be an error, not a wrong look.
+    #expect(throws: (any Error).self) { try MatchFit(data: data.dropLast(100)) }
+    #expect(throws: (any Error).self) { try MatchFit(data: Data()) }
+}
+
 @Test func gainMapCarriesTheLookToOtherExposures() {
     // The camera lightens and warms the right half. A brighter or darker photo needs the same factor.
     let width = 64, height = 16

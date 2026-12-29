@@ -29,6 +29,7 @@ struct PhotoGrid: View {
         }
         .navigationTitle(model.projects.first { $0.id == projectID }?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { model.matchAll(in: projectID) }
         .task(id: model.revision) {
             guard let library = model.library else { return }
             let id = projectID

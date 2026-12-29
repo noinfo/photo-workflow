@@ -365,6 +365,24 @@ struct ImportTests {
         #expect(try library.projects().isEmpty)
     }
 
+    @Test func knowsWhichPairsStillNeedAMatch() async throws {
+        defer { cleanUp() }
+        for name in ["DSC00001.JPG", "DSC00001.ARW"] { card.add("100MSDCF/" + name) }
+        card.add("100MSDCF/DSC00002.ARW", "DSC-RX100M7A", "2026:12:28 11:00:00")
+        let project = try library.createProject("P")
+        try await importAll(into: project)
+        // The RAW without a JPEG has nothing to match.
+        let pair = try #require(library.unmatched(in: project.id).first)
+        #expect(try library.unmatched(in: project.id).count == 1)
+        let raw = try #require(pair.raw), jpeg = try #require(pair.jpeg)
+        let preview = library.preview(ofRAW: raw, matchedTo: jpeg)
+        try FileManager.default.createDirectory(at: preview.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: preview)
+        #expect(try library.unmatched(in: project.id).count == 1)
+        try Data().write(to: library.match(ofRAW: raw, to: jpeg))
+        #expect(try library.unmatched(in: project.id).isEmpty)
+    }
+
     @Test func updatesALibraryFromTheFirstVersion() throws {
         defer { cleanUp() }
         let project = try library.createProject("Old")
