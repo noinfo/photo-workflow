@@ -3,12 +3,12 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 71;
 	objects = {
 
 /* Begin PBXBuildFile section */
 		44E45C10EBF5443A8EB24EBC /* DarkroomKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0A66BC97577B6E76E0C3CD18 /* DarkroomKit */; };
-		5761B68F3C8F2DCD4BA23EDB /* MatchCore in Frameworks */ = {isa = PBXBuildFile; productRef = E251E602E4BBDE9A0377266B /* MatchCore */; };
+		B627AE658B01EBF823F43AB7 /* MatchCore in Frameworks */ = {isa = PBXBuildFile; productRef = A69D7C4176B9EA3E5AFE76CE /* MatchCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -16,7 +16,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		BADE04593371C364ED57C5E2 /* Exceptions for "PocketDarkroom" folder in "PocketDarkroom" target */ = {
+		2F9713E46AA796B14F1D6B3E /* Exceptions for "PocketDarkroom" folder in "PocketDarkroom" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -26,10 +26,10 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		EB031CE519105D961502171D /* PocketDarkroom */ = {
+		0134CF51D4F8403A51642FFB /* PocketDarkroom */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				BADE04593371C364ED57C5E2 /* Exceptions for "PocketDarkroom" folder in "PocketDarkroom" target */,
+				2F9713E46AA796B14F1D6B3E /* Exceptions for "PocketDarkroom" folder in "PocketDarkroom" target */,
 			);
 			path = PocketDarkroom;
 			sourceTree = "<group>";
@@ -42,7 +42,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				44E45C10EBF5443A8EB24EBC /* DarkroomKit in Frameworks */,
-				5761B68F3C8F2DCD4BA23EDB /* MatchCore in Frameworks */,
+				B627AE658B01EBF823F43AB7 /* MatchCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -61,7 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				540148D7037452863E6CCF02 /* Products */,
-				EB031CE519105D961502171D /* PocketDarkroom */,
+				0134CF51D4F8403A51642FFB /* PocketDarkroom */,
 			);
 			sourceTree = "<group>";
 		};
@@ -81,12 +81,12 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				EB031CE519105D961502171D /* PocketDarkroom */,
+				0134CF51D4F8403A51642FFB /* PocketDarkroom */,
 			);
 			name = PocketDarkroom;
 			packageProductDependencies = (
 				0A66BC97577B6E76E0C3CD18 /* DarkroomKit */,
-				E251E602E4BBDE9A0377266B /* MatchCore */,
+				A69D7C4176B9EA3E5AFE76CE /* MatchCore */,
 			);
 			productName = PocketDarkroom;
 			productReference = 84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */;
@@ -110,12 +110,10 @@
 				Base,
 			);
 			mainGroup = 8DB7EC777768B0D2F8A4341D;
-			minimizedProjectReferenceProxies = 0;
 			packageReferences = (
 				DF9B9A46E0C872C5E93C2184 /* XCLocalSwiftPackageReference "DarkroomKit" */,
-				77566C313E61621F35942A69 /* XCLocalSwiftPackageReference "match-spike" */,
+				42E4EB424D86864DC30C2FE9 /* XCLocalSwiftPackageReference "match-spike" */,
 			);
-			preferredProjectObjectVersion = 100;
 			productRefGroup = 540148D7037452863E6CCF02 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -151,6 +149,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Q5FZ5RUWG4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PocketDarkroom/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Darkroom";
@@ -292,6 +291,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Q5FZ5RUWG4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PocketDarkroom/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Darkroom";
@@ -337,7 +337,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		77566C313E61621F35942A69 /* XCLocalSwiftPackageReference "match-spike" */ = {
+		42E4EB424D86864DC30C2FE9 /* XCLocalSwiftPackageReference "match-spike" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../tools/match-spike";
 		};
@@ -352,7 +352,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = DarkroomKit;
 		};
-		E251E602E4BBDE9A0377266B /* MatchCore */ = {
+		A69D7C4176B9EA3E5AFE76CE /* MatchCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MatchCore;
 		};
