@@ -279,7 +279,7 @@ Photos are recognized by camera, name, and capture time (§4), so this also work
 
 Start with the RX100 VII A. Use a card with about 20 RAW+JPEG pairs, one RAW-only photo, a burst, and a video. Record results in [12-research-notes.md](12-research-notes.md).
 
-**Status (2026-12-26):** no test has been run yet. The cable test below comes first.
+**Status (2026-12-29):** the card reader works on the iPad without picking a folder, see the results under "With a small test app". The cable test below has not been run yet.
 
 ### First: the RX100 VII A cable test
 
@@ -311,7 +311,14 @@ Shows whether the cable route works at all. Needs the camera, its micro-USB cabl
 
 ### With a small test app
 
-The app is in `tools/device-spike`; its README says what to tap for each test. No results yet.
+The app is in `tools/device-spike`; its README says what to tap for each test.
+
+**Results, iPad, iPadOS 27.2.1, 2026-12-29:**
+
+- Test 9, one card: works. iOS asked for permission and granted it. The card appeared as a mass storage camera, and the list of 99 ARW and 99 JPG was complete after 4 s. The source is taken to be a card reader, because it was faster than the cameras' USB 2.0 allows.
+- Speed: 10 files, 155 MB, in 1.7 s (89 MB/s), all with the expected size. At that rate 100 pairs of this size take about 35 s.
+- `mediaFiles` lists the ARW files itself, and also attaches each one to its JPG. The import must not count them twice.
+- Open: tests 10 to 13, the cable, and the iPhone.
 
 | # | Test | What it decides |
 |---|---|---|

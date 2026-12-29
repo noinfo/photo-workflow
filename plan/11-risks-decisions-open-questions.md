@@ -44,7 +44,7 @@ Likelihood/impact: Low / Medium / High. Owner is the person who should act, not 
 | ID | Risk | Likelihood | Impact | Mitigation | Trigger |
 |---|---|---|---|---|---|
 | R-029 | The app's copy is the only copy after the card is formatted, and is lost with the device, app, or project | Medium | High | Never suggest formatting after import; plain warning on removal; bundle export with originals | User formats the card without a backup |
-| R-030 | `ImageCaptureCore` does not list files from these cameras | Medium | Medium | Test first; folder picker fallback; try both USB modes | Empty file list in the spike |
+| R-030 | `ImageCaptureCore` does not list files from these cameras by cable (a card reader works on the iPad) | Medium | Medium | Test first; folder picker fallback; try both USB modes | Empty file list in the spike |
 
 ### Top four
 
@@ -225,7 +225,8 @@ These change the plan; defaults are in brackets.
 | Apple RAW supports both cameras | High | Apple list; device test. |
 | `CIRAWFilter` neutral render is stable enough | Medium | Spike across iOS versions. |
 | Cable and card reader work reliably on both devices | Medium | 05 §11. |
-| `ImageCaptureCore` lists and fetches files from these cameras | Low | 05 §11, test 9. |
+| `ImageCaptureCore` lists and fetches files from a card reader | High | Worked on the iPad on 2026-12-29 (05 §11); iPhone open. |
+| `ImageCaptureCore` lists and fetches files from these cameras by cable | Low | 05 §11, test 9. |
 | Photos exposes both resources | High | PhotoKit test. |
 | A 17³ LUT is enough for per-image storage | Medium | Visual comparison vs 33³. |
 | The user will accept a quality label instead of perfection | Medium | Personal dogfood. |

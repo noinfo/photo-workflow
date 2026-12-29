@@ -172,7 +172,9 @@ Tool: `tools/match-spike`. 16 RX100 VII A pairs, Kodak Gold or no recipe.
   - On real A6400 RAWs, by eye on four photos: fine, with a lot of detail recovered in bright areas 2 stops down. Exposure and white balance go into the RAW decode, before the cube cuts to 0...1. Of the three photos with pure white areas, 95%, 83% and 27% of the white showed detail again. The 27% (DSC04959) is measured on the RAW without the match, so the match does not cause it; most likely the sensor was full there.
   - Known limit: 2 stops up, whites burn out earlier with the match than without it, because the camera's look is brighter and has more contrast. Seen on white clothing in DSC05355.
   - The render order in 03 §6 follows from this.
-- Open: black and white, more recipes, timing on the iPad and iPhone.
+- iPad speed, 5 pairs: decode and fit 2.3 to 3.1 s, so the gate of 4 s is met there. A 2048 pixel preview adds 3.0 to 3.2 s.
+- Too slow for batches: 100 pairs one after another would take about 10 minutes with previews, and the goal is 2 (02 §5). Before or during Phase 2: move the detail and local steps to the GPU, and leave out what only the report needs, such as the second fit on held-out areas.
+- Open: black and white, more recipes, timing on the iPhone.
 
 ---
 
