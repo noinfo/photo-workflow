@@ -3,6 +3,9 @@ import CoreImage
 import Foundation
 import ImageIO
 import MatchCore
+import OSLog
+
+private let logger = Logger(subsystem: "pocketdarkroom", category: "match")
 
 /// Develops RAWs to look like their camera JPEG, one at a time, because each needs several hundred MB.
 actor Matcher {
@@ -18,14 +21,17 @@ actor Matcher {
         let target = library.preview(ofRAW: raw, matchedTo: jpeg)
         if FileManager.default.fileExists(atPath: target.path) { return target }
         try autoreleasepool {
-            let neutral = try neutralRAW(library.original(raw)).image
+            let clock = ContinuousClock(), start = clock.now
+            // Developed once and kept as pixels. Otherwise Core Image develops the RAW again for each use below.
+            let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000))
+            let decoded = clock.now
             let image: CIImage
             if let jpeg {
                 let camera = try cameraJPEG(library.original(jpeg))
-                let result = try match(raw: neutral, jpeg: camera, context: context)
-                image = matchedImage(result, raw: neutral, jpeg: Self.small(camera), context: context)
+                let result = try MatchCore.match(raw: neutral, jpeg: camera, context: context)
+                image = matchedImage(result, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
             } else {
-                image = Self.small(neutral)
+                image = Self.small(neutral, longEdge: Self.longEdge)
             }
             let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
             guard let data = context.jpegRepresentation(of: image, colorSpace: matchSpace, options: [quality: 0.95]) else {
@@ -33,11 +39,21 @@ actor Matcher {
             }
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: target, options: .atomic)
+            let format = Duration.UnitsFormatStyle(allowedUnits: [.milliseconds], width: .narrow)
+            let times = "RAW \((decoded - start).formatted(format)), rest \((clock.now - decoded).formatted(format))"
+            logger.info("\(raw.fileName, privacy: .public): \(times, privacy: .public)")
         }
         return target
     }
 
-    private static func small(_ image: CIImage) -> CIImage {
+    private func fixed(_ image: CIImage) throws -> CIImage {
+        guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBAh, colorSpace: matchSpace) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return CIImage(cgImage: pixels)
+    }
+
+    private static func small(_ image: CIImage, longEdge: Int) -> CIImage {
         let size = image.extent.size, scale = min(1, CGFloat(longEdge) / max(size.width, size.height))
         return resized(image, width: Int((size.width * scale).rounded()), height: Int((size.height * scale).rounded()))
     }

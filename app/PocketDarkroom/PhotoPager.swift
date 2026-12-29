@@ -34,6 +34,16 @@ struct PhotoPager: View {
             let id = projectID
             do { photos = try await offMain { try library.photos(in: id) } } catch { model.error = message(error) }
         }
+        .task(id: [current, "\(photos.isEmpty)"]) { await prepareNext() }
+    }
+
+    /// So that the next swipe does not have to wait. The photo on screen always goes first.
+    private func prepareNext() async {
+        guard let library = model.library, let index = photos.firstIndex(where: { $0.id == current }) else { return }
+        for photo in photos[index...].prefix(2) {
+            guard let raw = photo.raw, !Task.isCancelled else { continue }
+            _ = try? await Matcher.shared.develop(raw, matchedTo: photo.jpeg, in: library)
+        }
     }
 
     private var pages: some View {
@@ -60,7 +70,7 @@ private struct PhotoPage: View {
     @State private var camera: UIImage?
     @State private var developed: UIImage?
     @State private var problem: String?
-    @GestureState private var isHolding = false
+    @State private var isHolding = false
 
     private struct Work: Equatable {
         let raw: String?, jpeg: String?, isCurrent: Bool
@@ -86,12 +96,7 @@ private struct PhotoPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(.rect)
-        .gesture(
-            LongPressGesture(minimumDuration: 0.2).sequenced(before: DragGesture(minimumDistance: 0))
-                .updating($isHolding) { value, state, _ in
-                    if case .second = value { state = true }
-                }
-        )
+        .gesture(HoldGesture(isHolding: $isHolding))
         .overlay(alignment: .bottom) {
             Text(caption)
                 .font(.footnote)
@@ -136,6 +141,25 @@ private struct PhotoPage: View {
             // The match explains itself in its description, system errors do not.
             let reason = error is any CustomNSError || error is CocoaError ? error.localizedDescription : "\(error)"
             problem = "The RAW could not be developed: \(reason)"
+        }
+    }
+}
+
+/// UIKit's long press, because SwiftUI's stops the scroll view from swiping.
+private struct HoldGesture: UIGestureRecognizerRepresentable {
+    @Binding var isHolding: Bool
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.2
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began: isHolding = true
+        case .ended, .cancelled, .failed: isHolding = false
+        default: break
         }
     }
 }
