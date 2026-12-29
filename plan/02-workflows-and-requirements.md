@@ -326,7 +326,7 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 - Optional diagnostics explicitly opt-in; logs exclude filenames/locations by default.
 - Local web gallery (later) uses a random token, read-only, expires, and never requires an account.
 - Data protection: files encrypted at rest by iOS; appropriate `NSFileProtection` class.
-- No third-party analytics/ad SDKs. GRDB and the ported MIT LUTzy code are the only third-party code; vendor/audit them and include licenses.
+- No third-party analytics/ad SDKs. The ported MIT LUTzy code is the only third-party code; vendor and audit it and include its license.
 
 ### Maintainability
 

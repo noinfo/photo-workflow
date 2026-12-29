@@ -187,7 +187,7 @@ A usable project shell that can import, pair, and display a shoot reliably.
 ### Work
 
 - Xcode project, Swift packages, CI, TestFlight/Ad Hoc pipeline.
-- SQLite/GRDB schema, migrations, repositories.
+- SQLite schema, migrations, repositories.
 - Projects list, create/open/rename/archive.
 - Import from the camera by cable or from a card reader, with the folder picker as fallback:
   - scan, metadata, pair, dedupe, copy JPEGs then RAWs, verify, resume.
@@ -204,6 +204,12 @@ A usable project shell that can import, pair, and display a shoot reliably.
 - Grid scrolls at 60 fps with 1,000 assets.
 - No source file is modified.
 - TestFlight/Ad Hoc build installs and runs on both devices.
+
+### Status (2026-12-29)
+
+First slice written: projects (create, rename, delete), import from a camera, card reader, or picked folder with review sheet, pairing, duplicate check, checked copying and resume, and the photo grid. Not run on a device yet.
+
+Still missing in Phase 1: choosing the JPEG for an uncertain RAW (05 §4), picking single photos in the review sheet when space is short, opening a photo, selection, archive, storage dashboard, and logging.
 
 ---
 

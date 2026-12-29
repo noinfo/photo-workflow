@@ -1,0 +1,369 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		276508A64D0C9F12AE2EAED6 /* PocketDarkroomApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59E2BD83A06D3DD079546F57 /* PocketDarkroomApp.swift */; };
+		2CCC1E3A4A7568D130E27898 /* BackgroundImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E041CC10B2F2151D949E7DD /* BackgroundImport.swift */; };
+		44E45C10EBF5443A8EB24EBC /* DarkroomKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0A66BC97577B6E76E0C3CD18 /* DarkroomKit */; };
+		7174E02172AE2D23C52EC8E5 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AB4171ED2FAF7DA7A42566F /* AppModel.swift */; };
+		C308501795691DC88BAF9EF0 /* Thumbnails.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */; };
+		C62A7427885D4C3C2DF303E8 /* ImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DBA53D607962981B34D8D8 /* ImportView.swift */; };
+		E2E21BC01019C404F3A4EDB5 /* CardSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE2A090B5BB93787A6E4005 /* CardSource.swift */; };
+		E2FD1DE89A195F05FD849410 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6374E248CEFF238BF5AD7B4 /* ProjectsView.swift */; };
+		F6A3982541A9E39AA2A3867E /* PhotoGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31833542732A202BC14C2E1C /* PhotoGrid.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0DE2A090B5BB93787A6E4005 /* CardSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardSource.swift; sourceTree = "<group>"; };
+		1E041CC10B2F2151D949E7DD /* BackgroundImport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BackgroundImport.swift; sourceTree = "<group>"; };
+		31833542732A202BC14C2E1C /* PhotoGrid.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoGrid.swift; sourceTree = "<group>"; };
+		59E2BD83A06D3DD079546F57 /* PocketDarkroomApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PocketDarkroomApp.swift; sourceTree = "<group>"; };
+		6AB4171ED2FAF7DA7A42566F /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		8335EA3E73C54EBDF7042CB2 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PocketDarkroom.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		96CCD264CB3A05DC84C6C5D2 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Thumbnails.swift; sourceTree = "<group>"; };
+		C6374E248CEFF238BF5AD7B4 /* ProjectsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
+		F4DBA53D607962981B34D8D8 /* ImportView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImportView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D41DC4E2AA6F169FEA1469A8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				44E45C10EBF5443A8EB24EBC /* DarkroomKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		31F9973395B6C756E39C3D03 /* PocketDarkroom */ = {
+			isa = PBXGroup;
+			children = (
+				6AB4171ED2FAF7DA7A42566F /* AppModel.swift */,
+				1E041CC10B2F2151D949E7DD /* BackgroundImport.swift */,
+				0DE2A090B5BB93787A6E4005 /* CardSource.swift */,
+				F4DBA53D607962981B34D8D8 /* ImportView.swift */,
+				31833542732A202BC14C2E1C /* PhotoGrid.swift */,
+				59E2BD83A06D3DD079546F57 /* PocketDarkroomApp.swift */,
+				C6374E248CEFF238BF5AD7B4 /* ProjectsView.swift */,
+				A5EFDB11F06CE569B03A1CD5 /* Thumbnails.swift */,
+				96CCD264CB3A05DC84C6C5D2 /* Info.plist */,
+			);
+			name = PocketDarkroom;
+			path = PocketDarkroom;
+			sourceTree = "<group>";
+		};
+		540148D7037452863E6CCF02 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8DB7EC777768B0D2F8A4341D = {
+			isa = PBXGroup;
+			children = (
+				540148D7037452863E6CCF02 /* Products */,
+				31F9973395B6C756E39C3D03 /* PocketDarkroom */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		2906361698AB53F36C691461 /* PocketDarkroom */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1442A41953225C78AADE3C9B /* Build configuration list for PBXNativeTarget "PocketDarkroom" */;
+			buildPhases = (
+				908BCC517F12839548E12AAB /* Sources */,
+				D41DC4E2AA6F169FEA1469A8 /* Frameworks */,
+				F8C6903936196C23F02088DA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PocketDarkroom;
+			packageProductDependencies = (
+				0A66BC97577B6E76E0C3CD18 /* DarkroomKit */,
+			);
+			productName = PocketDarkroom;
+			productReference = 84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C4903478D92347B86B434E13 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A81A1CADA49A2E6A35F44DB8 /* Build configuration list for PBXProject "PocketDarkroom" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 8DB7EC777768B0D2F8A4341D;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				DF9B9A46E0C872C5E93C2184 /* XCLocalSwiftPackageReference "DarkroomKit" */,
+			);
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 540148D7037452863E6CCF02 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				2906361698AB53F36C691461 /* PocketDarkroom */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F8C6903936196C23F02088DA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		908BCC517F12839548E12AAB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7174E02172AE2D23C52EC8E5 /* AppModel.swift in Sources */,
+				2CCC1E3A4A7568D130E27898 /* BackgroundImport.swift in Sources */,
+				E2E21BC01019C404F3A4EDB5 /* CardSource.swift in Sources */,
+				C62A7427885D4C3C2DF303E8 /* ImportView.swift in Sources */,
+				F6A3982541A9E39AA2A3867E /* PhotoGrid.swift in Sources */,
+				276508A64D0C9F12AE2EAED6 /* PocketDarkroomApp.swift in Sources */,
+				E2FD1DE89A195F05FD849410 /* ProjectsView.swift in Sources */,
+				C308501795691DC88BAF9EF0 /* Thumbnails.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		3363B926CE3773762F518E21 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PocketDarkroom/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Darkroom";
+				INFOPLIST_KEY_NSCameraUsageDescription = "To import photos from a camera or card you plug in.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = pocketdarkroom.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		5B6278AEA05F60557518F529 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		8B73CAFEA7BECD817D530C8E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F2984C01E13F9CC1C24AADFA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PocketDarkroom/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Darkroom";
+				INFOPLIST_KEY_NSCameraUsageDescription = "To import photos from a camera or card you plug in.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = pocketdarkroom.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1442A41953225C78AADE3C9B /* Build configuration list for PBXNativeTarget "PocketDarkroom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3363B926CE3773762F518E21 /* Release */,
+				F2984C01E13F9CC1C24AADFA /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A81A1CADA49A2E6A35F44DB8 /* Build configuration list for PBXProject "PocketDarkroom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B6278AEA05F60557518F529 /* Debug */,
+				8B73CAFEA7BECD817D530C8E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DF9B9A46E0C872C5E93C2184 /* XCLocalSwiftPackageReference "DarkroomKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = DarkroomKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0A66BC97577B6E76E0C3CD18 /* DarkroomKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DarkroomKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = C4903478D92347B86B434E13 /* Project object */;
+}

@@ -66,7 +66,7 @@ Statuses: Proposed / Accepted / Superseded.
 | D-003 | SD-card-first ingest; wireless JPEG is complementary | Superseded by D-023 | Sony apps can't send RAW from A6400/RX100 VII; SD is fast/reliable. | 2026-12-22 |
 | D-004 | Local-first; no cloud dependency or account for the MVP | Proposed | Privacy, speed, reliability; sync later. | 2026-12-22 |
 | D-005 | Reference originals by default; optional consolidate | Superseded by D-022 | Balances storage and reliability; user chooses. | 2026-12-22 |
-| D-006 | SQLite/GRDB as system of record | Proposed | Migrations, queries, bulk performance, testability. | 2026-12-22 |
+| D-006 | SQLite/GRDB as system of record | Superseded by D-032 | Migrations, queries, bulk performance, testability. | 2026-12-22 |
 | D-007 | Port the MIT LUTzy reverse-LUT extractor for the MVP | Proposed | Proven approach; saves weeks; MIT-compatible. | 2026-12-22 |
 | D-008 | Share camera JPEG untouched when no edits; render from RAW when edited | Proposed | Avoids unnecessary re-encode; respects the camera look. | 2026-12-22 |
 | D-009 | Printing is a later phase; Selphy via AirPrint; A4 zine template | Proposed | Focus MVP on import/match/edit/share. | 2026-12-22 |
@@ -92,6 +92,7 @@ Statuses: Proposed / Accepted / Superseded.
 | D-029 | Fit and apply the match in encoded Display P3 instead of sRGB | Accepted | Vivid RAW reds and greens lie outside sRGB and were cut off before the fit could learn them. Seen in the RX100 VII A match test. Changes 04 §6.1. | 2026-12-28 |
 | D-030 | Follow the color cube with two steps that need the camera JPEG: detail and noise by area, then a local color correction | Accepted | One cube per photo cannot treat two things with the same RAW color differently, and the camera does. Does not carry over to RAW-only photos, so recipe profiles (04 §3.2) stay less exact. For edits on top, both are kept as a gain map from the unedited photo (09). | 2026-12-28 |
 | D-031 | Editing on top of the match happens in this app; the match is a separate, removable layer on the untouched RAW, with the user's edits alongside it. Carrying the match over to another editor (Lightroom Classic today) is a possible later addition | Accepted | The match is the starting point for the user's own developing, not the finished file. Exposure and white balance on top were tested on real A6400 RAWs (09, Match spike status). | 2026-12-28 |
+| D-032 | Use the system's SQLite through a small layer of our own instead of GRDB | Accepted | The import needs a handful of queries; no dependency to keep up to date, and the import logic can be tested on Linux. Move to GRDB if live queries or complex migrations are needed. Changes D-006. | 2026-12-29 |
 
 ### Decisions we are not making yet
 

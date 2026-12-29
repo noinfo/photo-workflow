@@ -61,7 +61,7 @@ PocketDarkroom/
 │   └── Routing.swift
 ├── Core/
 │   ├── Models/            # Project, Asset, Pair, Edit, Recipe, Preset
-│   ├── Database/          # GRDB schema, migrations, repositories
+│   ├── Database/          # SQLite schema, migrations, repositories
 │   ├── Files/             # paths, atomic writes, hashing
 │   ├── Logging/           # OSLog, signposts, diagnostics
 │   └── Settings/
@@ -145,7 +145,7 @@ Because AI agents write most of the code, the layout is part of the architecture
 | RAW decode | `CIRAWFilter` / Core Image | Apple-supported, hardware-accelerated, supports the target Sonys. |
 | GPU | Metal-backed `CIContext` | LUTs, curves, resize, preview at interactive speed. |
 | Color math | Accelerate/vDSP + simd | Fast fitting and ΔE on CPU; no GPU readback for small samples. |
-| Persistence | SQLite via GRDB | Deterministic migrations, WAL, testability, performance at 10k+ assets. |
+| Persistence | The system's SQLite (D-032) | Deterministic migrations, WAL, testability, performance at 10k+ assets. |
 | Files | `FileManager`, system folder picker | Copied originals; fallback import source. |
 | Connected cameras | `ImageCaptureCore` (to be proven in the ingest spike) | Cable and card reader without picking a folder. |
 | Photos | PhotoKit (`PHAssetResource`, `PHAssetResourceManager`) | RAW+JPEG resources, iCloud download, shared albums. |
@@ -157,7 +157,7 @@ Because AI agents write most of the code, the layout is part of the architecture
 | Tests | XCTest, XCUITest, snapshot tests | Unit, UI, visual regression. |
 | CI | Xcode Cloud or GitHub Actions macOS + fastlane | Build, test, TestFlight upload; agent changes must pass CI. |
 
-### Why SQLite/GRDB instead of SwiftData
+### Why SQLite instead of SwiftData
 
 SwiftData is convenient, but this app needs:
 
@@ -167,7 +167,7 @@ SwiftData is convenient, but this app needs:
 - crash-safe WAL behavior,
 - testable repositories without a UI context.
 
-GRDB gives those directly. If the team strongly prefers SwiftData, keep the repository protocol so it can be swapped. The schema is the contract, not the framework.
+SQLite gives those directly, through a small layer of our own (D-032). If the team strongly prefers SwiftData, keep the repository protocol so it can be swapped. The schema is the contract, not the framework.
 
 ---
 
@@ -554,7 +554,7 @@ This is the backup/migration path and the basis for future sync.
 | ADR-002 | Per-image JPEG-referenced match | Generic camera profile; recipe preset only | Handles auto WB/exposure and the actual recipe; better starting point. |
 | ADR-003 | Cable and card reader first; wireless later through the same source contract | Wireless first; Photos first; cloud ingest | RAW needs a cable or reader on most of the cameras; see D-023. |
 | ADR-004 | Local-first, no account | Cloud library | Privacy, reliability, speed; sync later. |
-| ADR-005 | SQLite/GRDB | SwiftData/Core Data | Migrations, queries, bulk performance, testability. |
+| ADR-005 | SQLite built into iOS | SwiftData/Core Data | Migrations, queries, bulk performance, testability. |
 | ADR-006 | Port LUTzy MIT extractor | Reimplement from scratch | Proven approach; saves weeks; MIT-compatible. |
 | ADR-007 | Core Image + Metal | Custom Metal pipeline; LibRaw | Apple-supported RAW, fast LUTs, less maintenance. |
 | ADR-008 | Copy all originals, JPEGs first | Reference originals; copy keepers only | Survives unplugging and formatting; one behavior for every source; see D-022. |
