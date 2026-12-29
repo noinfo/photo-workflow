@@ -207,9 +207,11 @@ A usable project shell that can import, pair, and display a shoot reliably.
 
 ### Status (2026-12-29)
 
-First slice written: projects (create, rename, delete), import from a camera, card reader, or picked folder with review sheet, pairing, duplicate check, checked copying and resume, and the photo grid. Not run on a device yet.
+First slice written: projects (create, rename, delete), import from a camera, card reader, or picked folder with review sheet, pairing, duplicate check, checked copying and resume, and the photo grid. Tried by the user on the iPad Pro M1 with a real RX100 VII A card in a reader: works well.
 
-Still missing in Phase 1: choosing the JPEG for an uncertain RAW (05 §4), picking single photos in the review sheet when space is short, opening a photo, selection, archive, storage dashboard, and logging.
+Second slice written: opening a photo, with the RAW matched to its JPEG at preview size, kept after the first time, and hold to compare. Full size, zoom, and edits on top wait for the GPU version of the last match steps.
+
+Still missing in Phase 1: choosing the JPEG for an uncertain RAW (05 §4), picking single photos in the review sheet when space is short, selection, archive, storage dashboard, and logging.
 
 ---
 

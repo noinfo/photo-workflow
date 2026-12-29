@@ -1,11 +1,15 @@
 name: app
 
+# One job for everything, because free Macs are scarce and every run without one fails with an email.
 on:
   pull_request:
-    paths: ["app/**", ".github/workflows/app.yml"]
-  push:
-    branches: [main]
-    paths: ["app/**", ".github/workflows/app.yml"]
+    paths: ["app/**", "tools/match-spike/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+# A newer push replaces the run of the one before it.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -13,33 +17,12 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: app
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - run: swift test --package-path DarkroomKit
-      - run: >-
-          xcodebuild build -project PocketDarkroom.xcodeproj -scheme PocketDarkroom
-          -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
-      - name: The app starts and keeps running
+      - run: swift test --package-path app/DarkroomKit
+      - run: swift test --package-path tools/match-spike -c release -Xswiftc -enable-testing
+      - working-directory: app
         run: |
           device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[]] | map(select(.name | startswith("iPad"))) | last.udid')
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/PocketDarkroom.app
-          pid=$(xcrun simctl launch "$device" pocketdarkroom.app | awk '{print $2}')
-          sleep 15
-          xcrun simctl io "$device" screenshot build/start.png
-          if ! kill -0 "$pid"; then
-            # The first line is a header, the rest is the crash report.
-            for report in ~/Library/Logs/DiagnosticReports/PocketDarkroom*.ips; do
-              tail -n +2 "$report" | jq '{exception, termination, asi, frames: [.usedImages as $images | .threads[] | select(.triggered) | .frames[:25][] | "\($images[.imageIndex].name) \(.symbol) \(.sourceFile // ""):\(.sourceLine // "")"]}'
-            done
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: start
-          path: app/build/start.png
+          xcodebuild test -project PocketDarkroom.xcodeproj -scheme PocketDarkroom -destination "id=$device" CODE_SIGNING_ALLOWED=NO

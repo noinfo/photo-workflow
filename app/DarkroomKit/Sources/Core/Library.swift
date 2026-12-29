@@ -130,6 +130,13 @@ public final class Library: Sendable {
             .appendingPathComponent(asset.id + ".jpg")
     }
 
+    /// The developed RAW. Named after both files, so a JPEG that arrives later gives a new one. Raise the number
+    /// at the end when the match gets better, or old results stay.
+    public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?) -> URL {
+        folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
+            .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-1.jpg")
+    }
+
     // MARK: Projects
 
     public func projects() throws -> [Project] {

@@ -13,7 +13,7 @@ struct ProjectsView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 16)], spacing: 16) {
                     ForEach(model.projects) { project in
-                        NavigationLink(value: project.id) { ProjectCard(project: project) }
+                        NavigationLink(value: Place.project(project.id)) { ProjectCard(project: project) }
                             .buttonStyle(.plain)
                             .contextMenu {
                                 Button("Rename", systemImage: "pencil") {
@@ -42,7 +42,12 @@ struct ProjectsView: View {
                 Button("Import", systemImage: "plus") { model.openImport() }
                     .disabled(model.isImporting || model.library == nil)
             }
-            .navigationDestination(for: String.self) { PhotoGrid(projectID: $0) }
+            .navigationDestination(for: Place.self) { place in
+                switch place {
+                case .project(let id): PhotoGrid(projectID: id)
+                case .photo(let id, let project): PhotoPager(projectID: project, first: id)
+                }
+            }
         }
         .safeAreaInset(edge: .bottom) { ImportStatus() }
         .sheet(isPresented: $model.showsImport, onDismiss: { if !model.isImporting { model.closeImport() } }) { ImportSheet() }

@@ -250,6 +250,8 @@ struct ImportTests {
         _ = try await importer().run(review.new, into: project.id)
         let photos = try library.photos(in: project.id)
         #expect(photos.count == 1 && photos[0].raw != nil && photos[0].jpeg != nil && photos[0].confidence == .exact)
+        let raw = try #require(photos.first?.raw)
+        #expect(library.preview(ofRAW: raw, matchedTo: photos[0].jpeg) != library.preview(ofRAW: raw, matchedTo: nil))
     }
 
     @Test func aBadFileIsNamedAndTheRestArrives() async throws {

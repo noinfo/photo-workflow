@@ -87,9 +87,13 @@ func floatPixels(_ image: CIImage, width: Int, height: Int, context: CIContext) 
 
 /// The full match at the size of the JPEG: color on the GPU, then detail, then local correction.
 /// shortcut: the last two run on the CPU with about 1 GB at 20 MP, move it to the GPU for the app.
-public func matchedImage(
+public func matchedImage(_ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext) -> CIImage {
+    picture(finished(result, raw: raw, jpeg: jpeg, context: context).image)
+}
+
+private func finished(
     _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
-) -> (image: CIImage, detail: DetailTransfer, check: (error: ColorError, spots: [ColorSpot])) {
+) -> (image: FloatImage, camera: FloatImage, detail: DetailTransfer) {
     let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
     let color = result.alignment.warped(floatPixels(
         applying(result.lut, to: resized(raw, width: width, height: height)),
@@ -106,12 +110,22 @@ public func matchedImage(
     let detail = DetailTransfer(pieces: pieces)
     // Last, so that it also evens out what the detail step does to small objects.
     let detailed = detail.apply(to: color)
-    let finished = LocalCorrection(matched: detailed, jpeg: camera).apply(to: detailed)
-    let rgba = finished.rgba
-    let image = CIImage(
-        bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
-        size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: matchSpace
+    return (LocalCorrection(matched: detailed, jpeg: camera).apply(to: detailed), camera, detail)
+}
+
+private func picture(_ image: FloatImage) -> CIImage {
+    CIImage(
+        bitmapData: image.rgba.withUnsafeBytes { Data($0) }, bytesPerRow: image.width * 16,
+        size: CGSize(width: image.width, height: image.height), format: .RGBAf, colorSpace: matchSpace
     )
+}
+
+/// The full match, and how far it still is from the camera JPEG.
+public func checkedMatch(
+    _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
+) -> (image: CIImage, detail: DetailTransfer, check: (error: ColorError, spots: [ColorSpot])) {
+    let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
+    let (finished, camera, detail) = finished(result, raw: raw, jpeg: jpeg, context: context)
     let smallWidth = min(300, width), smallHeight = max(1, height * smallWidth / width)
     let neutral = result.alignment.warped(floatPixels(raw, width: width, height: height, context: context))
     let check = finalCheck(
@@ -119,7 +133,7 @@ public func matchedImage(
         matched: finished.averaged(width: smallWidth, height: smallHeight),
         camera: camera.averaged(width: smallWidth, height: smallHeight)
     )
-    return (image, detail, check)
+    return (picture(finished), detail, check)
 }
 
 /// The matched photo with edits on top, next to the same edits without the match.
@@ -130,7 +144,7 @@ public struct EditTest {
 }
 
 /// Develops the RAW again with different exposure and white balance and puts the match on top,
-/// at a small size. `finished` is the result of `matchedImage`.
+/// at a small size. `finished` is the image from `checkedMatch`.
 public func editTests(
     _ result: MatchResult, finished: CIImage, raw: URL, width: Int, height: Int, context: CIContext
 ) throws -> (tests: [EditTest], recovered: Double?) {
@@ -141,13 +155,6 @@ public func editTests(
         let image = try neutralRAW(raw, exposure: exposure, warmth: warmth).image
         let size = resized(image, width: width, height: height)
         return (result.alignment.warped(small(size)), result.alignment.warped(small(applying(result.lut, to: size))))
-    }
-    func picture(_ image: FloatImage) -> CIImage {
-        let rgba = image.rgba
-        return CIImage(
-            bitmapData: rgba.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
-            size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: matchSpace
-        )
     }
     let neutral = try developed(0, 0)
     let gain = GainMap(cube: neutral.cube, finished: small(finished))
