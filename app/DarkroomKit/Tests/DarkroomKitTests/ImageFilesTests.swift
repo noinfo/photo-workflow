@@ -28,6 +28,9 @@ import Testing
     ] as CFDictionary)
     #expect(CGImageDestinationFinalize(output))
 
+    #expect(imageAspect(original) == 400.0 / 600)
+    #expect(imageAspect(folder) == nil)
+
     try writeShareCopy(of: original, original: original, to: copy, longEdge: 300)
     let source = try #require(CGImageSourceCreateWithURL(copy as CFURL, nil))
     let all = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])

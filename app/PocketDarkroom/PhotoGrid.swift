@@ -3,8 +3,10 @@ import SwiftUI
 
 struct PhotoGrid: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let projectID: String
     @State private var photos: [Photo] = []
+    @State private var width = 0.0
     @State private var showsAttention = false
     /// Nil while not selecting.
     @State private var selection: Set<String>?
@@ -23,22 +25,21 @@ struct PhotoGrid: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 2)], spacing: 2) {
-                ForEach(visible) { photo in
-                    if let selection {
-                        let isSelected = selection.contains(photo.id)
-                        Button { self.selection?.formSymmetricDifference([photo.id]) } label: {
-                            PhotoTile(photo: photo, isSelected: isSelected)
+            // Nothing before the width is known.
+            let photos = width > 0 ? visible : [], spacing = 2.0
+            LazyVStack(alignment: .leading, spacing: spacing) {
+                ForEach(galleryRows(
+                    aspects: photos.map(shape), width: width, height: sizeClass == .compact ? 130 : 190, spacing: spacing
+                ), id: \.self) { row in
+                    HStack(spacing: spacing) {
+                        ForEach(photos[row.photos]) { photo in
+                            tile(photo).frame(width: shape(photo) * row.height, height: row.height)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    } else {
-                        NavigationLink(value: Place.photo(photo.id, project: projectID)) { PhotoTile(photo: photo) }
-                            .buttonStyle(.plain)
                     }
                 }
             }
         }
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .navigationTitle(model.projects.first { $0.id == projectID }?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -58,8 +59,30 @@ struct PhotoGrid: View {
         .task(id: model.revision) {
             guard let library = model.library else { return }
             let id = projectID
-            do { photos = try await offMain { try library.photos(in: id) } } catch { model.error = message(error) }
+            do {
+                photos = try await offMain { try library.photos(in: id) }
+                if try await offMain({ try library.measureShapes(in: id, imageAspect) }) {
+                    photos = try await offMain { try library.photos(in: id) }
+                }
+            } catch { model.error = message(error) }
             if attention.isEmpty { showsAttention = false }
+        }
+    }
+
+    /// The usual shape until the photo is measured.
+    private func shape(_ photo: Photo) -> Double { photo.aspect ?? 1.5 }
+
+    @ViewBuilder private func tile(_ photo: Photo) -> some View {
+        if let selection {
+            let isSelected = selection.contains(photo.id)
+            Button { self.selection?.formSymmetricDifference([photo.id]) } label: {
+                PhotoTile(photo: photo, isSelected: isSelected)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        } else {
+            NavigationLink(value: Place.photo(photo.id, project: projectID)) { PhotoTile(photo: photo) }
+                .buttonStyle(.plain)
         }
     }
 }
@@ -78,7 +101,6 @@ private struct PhotoTile: View {
 
     var body: some View {
         PhotoImage(asset: photo.jpeg ?? photo.raw)
-            .aspectRatio(1, contentMode: .fit)
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 2) {
                     if photo.confidence == .ambiguous { Image(systemName: "exclamationmark.triangle.fill") }

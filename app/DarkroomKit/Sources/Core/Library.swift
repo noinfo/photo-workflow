@@ -66,6 +66,8 @@ public struct Photo: Identifiable, Hashable, Sendable {
     public let jpeg: Asset?
     public let confidence: Confidence
     public let edits: Edits
+    /// Width divided by height as the photo is held, nil until measured.
+    public let aspect: Double?
 
     public var captureDate: Date? { jpeg?.captureDate ?? raw?.captureDate }
     public var name: String { stem((jpeg ?? raw)?.fileName ?? "") }
@@ -119,6 +121,7 @@ public final class Library: Sendable {
             exposure REAL NOT NULL, warmth REAL NOT NULL, tint REAL NOT NULL
         )
         """,
+        "ALTER TABLE assets ADD COLUMN aspect REAL",
     ]
 
     private func migrate() throws {
@@ -150,7 +153,7 @@ public final class Library: Sendable {
 
     public func thumbnail(_ asset: Asset) -> URL {
         folder(ofProject: asset.projectID).appendingPathComponent("Thumbnails", isDirectory: true)
-            .appendingPathComponent(asset.id + ".jpg")
+            .appendingPathComponent(asset.id + "-640.jpg")
     }
 
     /// The developed RAW. Named after both files, so a JPEG that arrives later gives a new one. Raise the number
@@ -243,7 +246,7 @@ public final class Library: Sendable {
         let offset = 2 + Self.assetColumns.count, edits = offset + Self.assetColumns.count
         return try database.rows("""
             SELECT pairs.id, pairs.confidence, \(Self.columns("raw")), \(Self.columns("jpeg")),
-                edits.exposure, edits.warmth, edits.tint FROM pairs
+                edits.exposure, edits.warmth, edits.tint, COALESCE(jpeg.aspect, raw.aspect, 0) FROM pairs
             LEFT JOIN assets raw ON raw.id = pairs.rawAssetID LEFT JOIN assets jpeg ON jpeg.id = pairs.jpegAssetID
             LEFT JOIN edits ON edits.assetID = pairs.rawAssetID
             WHERE \(condition)
@@ -252,7 +255,8 @@ public final class Library: Sendable {
             Photo(id: $0.text(0)!, raw: Self.asset($0, 2), jpeg: Self.asset($0, offset),
                   confidence: Confidence(rawValue: $0.text(1)!) ?? .unpaired,
                   // Without an entry these read as zero, which is no edit.
-                  edits: Edits(exposure: $0.double(edits), warmth: $0.double(edits + 1), tint: $0.double(edits + 2)))
+                  edits: Edits(exposure: $0.double(edits), warmth: $0.double(edits + 1), tint: $0.double(edits + 2)),
+                  aspect: $0.double(edits + 3) > 0 ? $0.double(edits + 3) : nil)
         }
     }
 
@@ -263,6 +267,17 @@ public final class Library: Sendable {
     public func save(_ edits: Edits, ofRAW raw: Asset) throws {
         try database.run("INSERT OR REPLACE INTO edits (assetID, exposure, warmth, tint) VALUES (?, ?, ?, ?)",
                          [raw.id, edits.exposure, edits.warmth, edits.tint])
+    }
+
+    /// Asks `measure` for the shape of each photo that has none yet, and remembers it. False if nothing was missing.
+    public func measureShapes(in projectID: String, _ measure: (URL) -> Double?) throws -> Bool {
+        let assets = try photos(in: projectID).filter { $0.aspect == nil }.compactMap { $0.jpeg ?? $0.raw }
+        // The usual shape for a file that cannot be read, so that it is not tried again and again.
+        let shapes = assets.map { ($0.id, measure(original($0)) ?? 1.5) }
+        try database.transaction {
+            for (id, aspect) in shapes { try database.run("UPDATE assets SET aspect = ? WHERE id = ?", [aspect, id]) }
+        }
+        return !assets.isEmpty
     }
 
     /// Photos without a partner that share this file name, in any project.

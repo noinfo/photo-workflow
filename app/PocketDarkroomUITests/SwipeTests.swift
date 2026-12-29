@@ -41,7 +41,7 @@ final class SwipeTests: XCTestCase {
         let app = openPhoto30(.portrait)
         app.navigationBars["DEMO30"].buttons.firstMatch.tap()
         app.buttons["Select"].tap()
-        for number in [28, 30] {
+        for number in ["02", "03"] {
             let tile = app.buttons["demo\(number), RAW and JPEG"]
             XCTAssert(tile.waitForExistence(timeout: 10), app.debugDescription)
             tile.tap()

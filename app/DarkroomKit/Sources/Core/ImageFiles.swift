@@ -35,6 +35,17 @@ public func writeShareCopy(of source: URL, original: URL, to target: URL, longEd
     guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
 }
 
+/// Width divided by height, after turning the photo the way it was held. Reads only the start of the file.
+public func imageAspect(_ url: URL) -> Double? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let width = all[kCGImagePropertyPixelWidth] as? Double, let height = all[kCGImagePropertyPixelHeight] as? Double,
+          width > 0, height > 0
+    else { return nil }
+    // From 5 on, the camera was held upright.
+    return all[kCGImagePropertyOrientation] as? Int ?? 1 >= 5 ? height / width : width / height
+}
+
 private var sharedProperties: [CFString: Set<CFString>] {
     [
         kCGImagePropertyExifDictionary: [

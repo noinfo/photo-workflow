@@ -383,10 +383,40 @@ struct ImportTests {
         #expect(try library.unmatched(in: project.id).isEmpty)
     }
 
+    @Test func measuresEachPhotoOnce() async throws {
+        defer { cleanUp() }
+        for name in ["DSC00001.JPG", "DSC00001.ARW"] { card.add("100MSDCF/" + name) }
+        card.add("100MSDCF/DSC00002.ARW", "DSC-RX100M7A", "2026:12:28 11:00:00")
+        let project = try library.createProject("P")
+        try await importAll(into: project)
+        #expect(try library.photos(in: project.id).map(\.aspect) == [nil, nil])
+        var files: [String] = []
+        #expect(try library.measureShapes(in: project.id) { files.append($0.lastPathComponent); return files.count == 1 ? 0.75 : nil })
+        #expect(files == ["DSC00001.JPG", "DSC00002.ARW"])
+        #expect(try library.photos(in: project.id).map(\.aspect) == [0.75, 1.5])
+        #expect(try !library.measureShapes(in: project.id) { _ in 1 })
+    }
+
+    @Test func galleryRowsShowWholePhotosAndFillTheWidth() {
+        let aspects = [1.5, 1.5, 0.667, 0.667, 1.5, 3, 1.5, 0.667]
+        for width in [320.0, 834, 1366] {
+            let rows = galleryRows(aspects: aspects, width: width, height: 180, spacing: 2)
+            #expect(rows.flatMap { Array($0.photos) } == Array(aspects.indices))
+            for row in rows {
+                let used = aspects[row.photos].reduce(0, +) * row.height + 2 * Double(row.photos.count - 1)
+                #expect(row.height <= 180 && row.height > 60)
+                #expect(row == rows.last ? used <= width + 0.001 : abs(used - width) < 0.001)
+            }
+        }
+        #expect(galleryRows(aspects: [], width: 320, height: 180, spacing: 2).isEmpty)
+        #expect(galleryRows(aspects: [1.5], width: 0, height: 180, spacing: 2).count == 1)
+    }
+
     @Test func updatesALibraryFromTheFirstVersion() throws {
         defer { cleanUp() }
         let project = try library.createProject("Old")
         try library.database.run("DROP TABLE edits")
+        try library.database.run("ALTER TABLE assets DROP COLUMN aspect")
         try library.database.run("PRAGMA user_version = 1")
         let updated = try Library(root: root)
         #expect(try updated.projects().map(\.name) == ["Old"])
