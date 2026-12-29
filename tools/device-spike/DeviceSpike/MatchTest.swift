@@ -41,7 +41,7 @@ final class MatchTest: ObservableObject {
                         jpeg, width: Int((jpeg.extent.width * scale).rounded()),
                         height: Int((jpeg.extent.height * scale).rounded())
                     )
-                    _ = matchedImage(result, raw: raw, jpeg: small, context: context)
+                    _ = matchedImage(result.fit, raw: raw, jpeg: small, context: context)
                     let fit = (fitted - start) / .seconds(1), preview = (clock.now - fitted) / .seconds(1)
                     fits.append(fit)
                     log.add(pair.raw.lastPathComponent + String(

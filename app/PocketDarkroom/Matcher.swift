@@ -22,14 +22,14 @@ actor Matcher {
         if FileManager.default.fileExists(atPath: target.path) { return target }
         try autoreleasepool {
             let clock = ContinuousClock(), start = clock.now
-            // Developed once and kept as pixels. Otherwise Core Image develops the RAW again for each use below.
+            // Both are opened once and kept as pixels. Otherwise Core Image does it again for each use below.
             let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000))
             let decoded = clock.now
             let image: CIImage
             if let jpeg {
-                let camera = try cameraJPEG(library.original(jpeg))
-                let result = try MatchCore.match(raw: neutral, jpeg: camera, context: context)
-                image = matchedImage(result, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
+                let camera = try fixed(Self.small(cameraJPEG(library.original(jpeg)), longEdge: 3000))
+                let fit = try fitMatch(raw: neutral, jpeg: camera, context: context)
+                image = matchedImage(fit, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
             } else {
                 image = Self.small(neutral, longEdge: Self.longEdge)
             }

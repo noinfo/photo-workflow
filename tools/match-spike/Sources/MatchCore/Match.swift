@@ -45,11 +45,22 @@ public struct ColorError: Sendable {
     }
 }
 
-public struct MatchResult: Sendable {
-    /// Fitted to the whole frame. The scores come from a fit that never saw the held-out blocks.
+/// What it takes to make a RAW look like its JPEG.
+public struct MatchFit: Sendable {
+    /// Fitted to the whole frame.
     public let lut: LUT3D
     /// Brings the RAW onto the JPEG. The cube was fitted after this step.
     public let alignment: Alignment
+    /// Fraction of cube cells with samples of their own.
+    public let coverage: Double
+}
+
+/// A match with scores. They come from a second fit that never saw the held-out blocks.
+public struct MatchResult: Sendable {
+    public let fit: MatchFit
+    public var lut: LUT3D { fit.lut }
+    public var alignment: Alignment { fit.alignment }
+    public var coverage: Double { fit.coverage }
     /// Smooth, unclipped pixels: the number the plan's targets use.
     public let error: ColorError
     /// The same pixels without the match, for comparison.
@@ -63,8 +74,6 @@ public struct MatchResult: Sendable {
     /// How far the lightness is off by area of the frame, in L units. One cube for the whole
     /// frame cannot follow local processing in the camera, such as DRO, so that ends up here.
     public let localLightness: Double
-    /// Fraction of cube cells with samples of their own.
-    public let coverage: Double
     /// Fraction of the frame that is smooth and unclipped.
     public let usable: Double
 
@@ -77,16 +86,39 @@ public struct MatchResult: Sendable {
     }
 }
 
+/// Room for the averaging window, and for edges where the RAW may end early.
+private let border = 7
+
 /// Both images must already be scaled to the same size.
-public func match(raw unaligned: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) throws -> MatchResult {
+public func fitMatch(raw: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) -> MatchFit {
+    aligned(raw: raw, jpeg: jpeg, maxSamples: maxSamples).fit
+}
+
+private func aligned(raw unaligned: PixelImage, jpeg: PixelImage, maxSamples: Int) -> (fit: MatchFit, raw: PixelImage, samples: [Sample]) {
     precondition(unaligned.width == jpeg.width && unaligned.height == jpeg.height)
     let alignment = Alignment(raw: unaligned, jpeg: jpeg)
     let raw = alignment.warped(unaligned)
-    let rawSums = AreaSums(raw), jpegSums = AreaSums(jpeg)
-    // Room for the averaging window, and for edges where the RAW may end early.
-    let border = 7
-    let xs = border..<(jpeg.width - border), ys = border..<(jpeg.height - border)
+    // Small averages from anywhere, so textured, dark and saturated areas count too.
+    // Averaging cancels texture and sharpening; windows across a color edge get little weight.
     var random = SplitMix64(state: 1)
+    let places = (0..<maxSamples).map { _ in
+        (x: Int.random(in: border..<(jpeg.width - border), using: &random),
+         y: Int.random(in: border..<(jpeg.height - border), using: &random))
+    }
+    let samples: [Sample] = parallelRows(maxSamples, width: 1) { i, out in
+        let (x, y) = places[i], edge = jpeg.unevenness(x, y) / 4
+        out[0] = Sample(x: x, y: y, raw: raw.mean(x, y, radius: 3), jpeg: jpeg.mean(x, y, radius: 3), weight: 1 / (1 + edge * edge))
+    }
+    let (lut, coverage) = fitLUT(raw: samples.map(\.raw), jpeg: samples.map(\.jpeg), weights: samples.map(\.weight))
+    return (MatchFit(lut: lut, alignment: alignment, coverage: coverage), raw, samples)
+}
+
+/// The same fit, and how good it is.
+public func match(raw unaligned: PixelImage, jpeg: PixelImage, maxSamples: Int = 200_000) throws -> MatchResult {
+    let (fit, raw, samples) = aligned(raw: unaligned, jpeg: jpeg, maxSamples: maxSamples)
+    let lut = fit.lut
+    let xs = border..<(jpeg.width - border), ys = border..<(jpeg.height - border)
+    var random = SplitMix64(state: 2)
 
     // Whole blocks are held out, so the test pixels are not neighbors of fitted ones.
     let block = max(8, max(jpeg.width, jpeg.height) / 24)
@@ -97,7 +129,7 @@ public func match(raw unaligned: PixelImage, jpeg: PixelImage, maxSamples: Int =
     var test: [(x: Int, y: Int)] = []
     for y in ys { for x in xs {
         guard !isClipped(jpeg, x, y), !isClipped(raw, x, y),
-              jpegSums.isSmooth(jpeg, x, y) else { continue }
+              jpeg.isSmooth(x, y) else { continue }
         usableCount += 1
         if isHeldOut(x, y) { test.append((x, y)) }
     } }
@@ -106,19 +138,8 @@ public func match(raw unaligned: PixelImage, jpeg: PixelImage, maxSamples: Int =
     for i in 0..<testCount { test.swapAt(i, Int.random(in: i..<test.count, using: &random)) }
     test.removeSubrange(testCount...)
 
-    // Fit samples: small averages from anywhere, so textured, dark and saturated areas count too.
-    // Averaging cancels texture and sharpening; windows across a color edge get little weight.
-    var samples = Samples(), training = Samples()
-    for _ in 0..<maxSamples {
-        let x = Int.random(in: xs, using: &random), y = Int.random(in: ys, using: &random)
-        let edge = jpegSums.unevenness(x, y) / 4
-        let r = rawSums.mean(x, y, radius: 3), j = jpegSums.mean(x, y, radius: 3)
-        let weight = 1 / (1 + edge * edge)
-        samples.add(r, j, weight)
-        if !isHeldOut(x, y) { training.add(r, j, weight) }
-    }
-    let trained = fitLUT(raw: training.raw, jpeg: training.jpeg, weights: training.weights).lut
-    let (lut, coverage) = fitLUT(raw: samples.raw, jpeg: samples.jpeg, weights: samples.weights)
+    let training = samples.filter { !isHeldOut($0.x, $0.y) }
+    let trained = fitLUT(raw: training.map(\.raw), jpeg: training.map(\.jpeg), weights: training.map(\.weight)).lut
 
     func error(_ lut: LUT3D?) -> ColorError {
         ColorError(test.map { x, y in
@@ -162,24 +183,20 @@ public func match(raw unaligned: PixelImage, jpeg: PixelImage, maxSamples: Int =
     let areaSquares = areaMeans.map { $0 * $0 }.reduce(0, +)
 
     return MatchResult(
-        lut: lut,
-        alignment: alignment,
+        fit: fit,
         error: error(trained), errorBefore: error(nil),
         errorWithoutTexture: ColorError(tileErrors),
         shadows: darkErrors.count < 20 ? nil
             : (ColorError(darkErrors), darkLightness.reduce(0, +) / Double(darkLightness.count)),
         localLightness: (areaSquares / Double(areaMeans.count)).squareRoot(),
-        coverage: coverage,
         usable: Double(usableCount) / Double(xs.count * ys.count)
     )
 }
 
-private struct Samples {
-    var raw: [SIMD3<Float>] = [], jpeg: [SIMD3<Float>] = [], weights: [Float] = []
-
-    mutating func add(_ r: SIMD3<Float>, _ j: SIMD3<Float>, _ weight: Float) {
-        raw.append(r); jpeg.append(j); weights.append(weight)
-    }
+private struct Sample: BitwiseCopyable {
+    let x: Int, y: Int
+    let raw: SIMD3<Float>, jpeg: SIMD3<Float>
+    let weight: Float
 }
 
 private func isClipped(_ image: PixelImage, _ x: Int, _ y: Int) -> Bool {
@@ -187,58 +204,35 @@ private func isClipped(_ image: PixelImage, _ x: Int, _ y: Int) -> Bool {
     return (0..<3).contains { image.rgba[i + $0] <= 2 || image.rgba[i + $0] >= 250 }
 }
 
-/// Summed-area table per channel, with a leading zero row and column: fast averages of any window.
-private struct AreaSums {
-    let stride: Int
-    let sums: [UInt32]
-
-    init(_ image: PixelImage) {
-        stride = image.width + 1
-        var sums = [UInt32](repeating: 0, count: stride * (image.height + 1) * 3)
-        for y in 0..<image.height {
-            var row = SIMD3<UInt32>.zero
-            for x in 0..<image.width {
-                let p = (y * image.width + x) * 4
-                let above = (y * stride + x + 1) * 3, here = above + stride * 3
-                for c in 0..<3 {
-                    row[c] += UInt32(image.rgba[p + c])
-                    sums[here + c] = sums[above + c] + row[c]
-                }
-            }
-        }
-        self.sums = sums
-    }
-
+extension PixelImage {
     private func total(_ x: Int, _ y: Int, radius: Int) -> SIMD3<Int> {
-        let top = (y - radius) * stride, bottom = (y + radius + 1) * stride
-        let left = x - radius, right = x + radius + 1
-        var total = SIMD3<Int>.zero
-        for c in 0..<3 {
-            total[c] = Int(sums[(bottom + right) * 3 + c]) + Int(sums[(top + left) * 3 + c])
-                - Int(sums[(top + right) * 3 + c]) - Int(sums[(bottom + left) * 3 + c])
+        rgba.withUnsafeBufferPointer { pixels in
+            var total = SIMD3<Int>.zero
+            for row in (y - radius)...(y + radius) { for column in (x - radius)...(x + radius) {
+                let i = (row * width + column) * 4
+                total &+= SIMD3(Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+            } }
+            return total
         }
-        return total
     }
 
-    func mean(_ x: Int, _ y: Int, radius: Int) -> SIMD3<Float> {
+    fileprivate func mean(_ x: Int, _ y: Int, radius: Int) -> SIMD3<Float> {
         let side = 2 * radius + 1
         return SIMD3<Float>(total(x, y, radius: radius)) / Float(255 * side * side)
     }
 
     /// Edges, sharpening halos and noise differ from their surroundings.
-    func isSmooth(_ image: PixelImage, _ x: Int, _ y: Int) -> Bool {
-        let sum = total(x, y, radius: 3), p = (y * image.width + x) * 4
-        return (0..<3).allSatisfy { abs(sum[$0] - Int(image.rgba[p + $0]) * 49) <= 2 * 49 }
+    fileprivate func isSmooth(_ x: Int, _ y: Int) -> Bool {
+        let sum = total(x, y, radius: 3), p = (y * width + x) * 4
+        return (0..<3).allSatisfy { abs(sum[$0] - Int(rgba[p + $0]) * 49) <= 2 * 49 }
     }
 
     /// Largest difference between the four corners of the averaging window, in 8-bit levels.
     /// High on color edges, low on fine texture.
-    func unevenness(_ x: Int, _ y: Int) -> Float {
-        let corners = [(-2, -2), (2, -2), (-2, 2), (2, 2)].map { total(x + $0, y + $1, radius: 1) }
-        return (0..<3).map { c in
-            let values = corners.map { $0[c] }
-            return Float(values.max()! - values.min()!) / 9
-        }.max()!
+    fileprivate func unevenness(_ x: Int, _ y: Int) -> Float {
+        let a = total(x - 2, y - 2, radius: 1), b = total(x + 2, y - 2, radius: 1)
+        let c = total(x - 2, y + 2, radius: 1), d = total(x + 2, y + 2, radius: 1)
+        return (0..<3).map { Float(max(a[$0], b[$0], c[$0], d[$0]) - min(a[$0], b[$0], c[$0], d[$0])) / 9 }.max()!
     }
 }
 
