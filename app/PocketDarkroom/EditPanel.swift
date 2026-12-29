@@ -28,7 +28,13 @@ struct EditPanel: View {
         _ name: String, _ value: Binding<Double>, _ limit: Double, step: Double, _ format: FloatingPointFormatStyle<Double>
     ) -> some View {
         HStack {
-            Text(name).frame(width: 110, alignment: .leading)
+            Text(name)
+                .frame(width: 110, height: 44, alignment: .leading)
+                .contentShape(.rect)
+                .onTapGesture(count: 2) {
+                    value.wrappedValue = 0
+                    save(edits)
+                }
             // Rounded here, because a slider with steps of its own draws a mark for each.
             Slider(value: Binding { value.wrappedValue } set: { value.wrappedValue = ($0 / step).rounded() * step }, in: -limit...limit) {
                 Text(name)
