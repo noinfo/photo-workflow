@@ -1,3 +1,5 @@
+import Foundation
+
 /// 8-bit encoded Display P3 pixels, RGBA, rows top to bottom.
 public struct PixelImage: Sendable {
     public let width: Int
@@ -53,6 +55,40 @@ public struct MatchFit: Sendable {
     public let alignment: Alignment
     /// Fraction of cube cells with samples of their own.
     public let coverage: Double
+}
+
+/// A match as a file of about 430 KB.
+extension MatchFit {
+    private struct Stored: Codable {
+        let size: Int, colors: Data, terms: [Double], score: Double, coverage: Double
+    }
+
+    public func data() throws -> Data {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        var numbers: [Float] = []
+        for color in lut.values { numbers += [color.x, color.y, color.z] }
+        let colors = numbers.withUnsafeBytes { Data($0) }
+        return try encoder.encode(Stored(
+            size: lut.size, colors: colors, terms: alignment.terms, score: alignment.score, coverage: coverage
+        ))
+    }
+
+    public init(data: Data) throws {
+        let stored = try PropertyListDecoder().decode(Stored.self, from: data)
+        let count = stored.size * stored.size * stored.size
+        guard stored.size > 1, stored.colors.count == count * 12, stored.terms.count == 5 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let numbers: [Float] = stored.colors.withUnsafeBytes { bytes in
+            (0..<(count * 3)).map { bytes.loadUnaligned(fromByteOffset: $0 * 4, as: Float.self) }
+        }
+        let values = (0..<count).map { SIMD3(numbers[$0 * 3], numbers[$0 * 3 + 1], numbers[$0 * 3 + 2]) }
+        var alignment = Alignment()
+        alignment.terms = stored.terms
+        alignment.score = stored.score
+        self.init(lut: LUT3D(size: stored.size, values: values), alignment: alignment, coverage: stored.coverage)
+    }
 }
 
 /// A match with scores. They come from a second fit that never saw the held-out blocks.

@@ -154,7 +154,14 @@ struct ImportStatus: View {
                 Button("OK") { model.closeImport() }
             }
         default:
-            EmptyView()
+            if let matching = model.matching {
+                ProgressView(value: Double(matching.done), total: Double(matching.total)) {
+                    Text("Matching RAWs \(matching.done + 1)/\(matching.total)").font(.footnote).monospacedDigit()
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(.regularMaterial)
+            }
         }
     }
 

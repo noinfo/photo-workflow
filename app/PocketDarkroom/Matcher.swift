@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import MatchCore
 import OSLog
+import Synchronization
 
 private let logger = Logger(subsystem: "pocketdarkroom", category: "match")
 
@@ -21,70 +22,87 @@ actor Matcher {
         didSet { if editing == nil { editContext.clearCaches() } }
     }
 
+    /// Goes up whenever the app leaves or returns to the screen. The system refuses graphics work in the background,
+    /// and an image from that time may be black, so nothing is kept unless this was even and did not change.
+    static let screenChanges = Atomic(0)
+    private var changesAtStart = 0
+
     /// Writes the result to a file and returns it. Finished photos are not matched again.
     func develop(_ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> URL {
         // The user may have moved on while this photo waited for its turn.
         try Task.checkCancellation()
+        changesAtStart = Self.screenChanges.load(ordering: .relaxed)
         if editing?.raw != raw { editing = nil }
         let target = library.preview(ofRAW: raw, matchedTo: jpeg, edits: edits)
-        if FileManager.default.fileExists(atPath: target.path) { return target }
+        var files = [target]
+        if let jpeg, edits == Edits() { files.append(library.match(ofRAW: raw, to: jpeg)) }
+        if files.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) { return target }
+        guard changesAtStart.isMultiple(of: 2) else { throw CancellationError() }
         try autoreleasepool {
-            let image = edits == Edits()
-                ? try match(raw, to: jpeg, in: library).image
-                : try editable(raw, matchedTo: jpeg, in: library).image(edits)
-            let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
-            let renderer = edits == Edits() ? context : editContext
-            guard let data = renderer.jpegRepresentation(of: image, colorSpace: matchSpace, options: [quality: 0.95]) else {
-                throw CocoaError(.fileWriteUnknown)
+            if edits == Edits() {
+                try match(raw, to: jpeg, in: library)
+            } else {
+                let image = try editable(raw, matchedTo: jpeg, in: library).image(edits)
+                try write(image, to: target, quality: 0.95, with: editContext)
+                try library.removeEditedPreviews(ofRAW: raw, except: target)
             }
-            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: target, options: .atomic)
         }
-        if edits != Edits() { try library.removeEditedPreviews(ofRAW: raw, except: target) }
         return target
     }
 
-    /// The photo with these edits, straight to the screen. The first call for a photo has to match it again.
+    /// The photo with these edits, straight to the screen.
     func show(_ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> CGImage {
         // While a slider moves, only the newest of the waiting positions counts.
         try Task.checkCancellation()
         return try autoreleasepool {
-            let photo = try editable(raw, matchedTo: jpeg, in: library)
-            let clock = ContinuousClock(), start = clock.now
-            let image = try photo.image(edits)
+            let image = try editable(raw, matchedTo: jpeg, in: library).image(edits)
             guard let pixels = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)")
             return pixels
         }
     }
 
-    /// shortcut: matches again each time editing starts, store the match if that second gets in the way.
     private func editable(_ raw: Asset, matchedTo jpeg: Asset?, in library: Library) throws -> EditablePhoto {
         if let editing, editing.raw == raw, editing.jpeg == jpeg { return editing.photo }
         editing = nil
-        let matched = try jpeg.map { try match(raw, to: $0, in: library) }
-        let photo = try EditablePhoto(
-            library.original(raw), longEdge: Self.longEdge,
-            match: matched.flatMap { result in result.fit.map { (fit: $0, finished: result.image) } }, context: editContext
-        )
+        let finished = try develop(raw, matchedTo: jpeg, edits: Edits(), in: library)
+        let clock = ContinuousClock(), start = clock.now
+        let match = try jpeg.map {
+            (fit: try MatchFit(data: Data(contentsOf: library.match(ofRAW: raw, to: $0))), finished: try cameraJPEG(finished))
+        }
+        let photo = try EditablePhoto(library.original(raw), longEdge: Self.longEdge, match: match, context: editContext)
+        logger.info("\(raw.fileName, privacy: .public): ready to edit \(milliseconds(clock.now - start), privacy: .public)")
         editing = (raw, jpeg, photo)
         return photo
     }
 
-    private func match(_ raw: Asset, to jpeg: Asset?, in library: Library) throws -> (image: CIImage, fit: MatchFit?) {
-        let clock = ContinuousClock(), start = clock.now
+    private func match(_ raw: Asset, to jpeg: Asset?, in library: Library) throws {
+        let clock = ContinuousClock(), start = clock.now, target = library.preview(ofRAW: raw, matchedTo: jpeg)
         // Both are opened once and kept as pixels. Otherwise Core Image does it again for each use below.
         let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000))
-        guard let jpeg else { return (Self.small(neutral, longEdge: Self.longEdge), nil) }
+        guard let jpeg else {
+            return try write(Self.small(neutral, longEdge: Self.longEdge), to: target, quality: 0.95, with: context)
+        }
         let decoded = clock.now
         let camera = try fixed(Self.small(cameraJPEG(library.original(jpeg)), longEdge: 3000))
         let fit = try fitMatch(raw: neutral, jpeg: camera, context: context)
         let image = matchedImage(fit, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
+        // Best quality, because edits build on this file: brightened shadows would show the usual JPEG blocks.
+        try write(image, to: target, quality: 1, with: context)
+        try fit.data().write(to: library.match(ofRAW: raw, to: jpeg), options: .atomic)
         let times = "RAW \(milliseconds(decoded - start)), rest \(milliseconds(clock.now - decoded))"
         logger.info("\(raw.fileName, privacy: .public): \(times, privacy: .public)")
-        return (image, fit)
+    }
+
+    private func write(_ image: CIImage, to url: URL, quality: Double, with context: CIContext) throws {
+        let key = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+        guard let data = context.jpegRepresentation(of: image, colorSpace: matchSpace, options: [key: quality]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        guard Self.screenChanges.load(ordering: .relaxed) == changesAtStart else { throw CancellationError() }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
     }
 
     private func fixed(_ image: CIImage) throws -> CIImage {

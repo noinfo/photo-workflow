@@ -21,6 +21,7 @@ extension AppModel {
                 // The RAW itself is missing, because its finished preview is all the app needs.
                 try picture(hue, brightness: 0.6, at: library.original(jpeg))
                 try picture(hue, brightness: 0.9, at: library.preview(ofRAW: raw, matchedTo: jpeg))
+                try Data().write(to: library.match(ofRAW: raw, to: jpeg))
                 try library.add(jpeg)
                 try library.add(raw)
             }

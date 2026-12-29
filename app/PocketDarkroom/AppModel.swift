@@ -29,12 +29,17 @@ final class AppModel {
     private(set) var cards: [CardSource] = []
     /// Goes up whenever photos were added or removed.
     private(set) var revision = 0
+    /// How often the app came back to the screen.
+    private(set) var returns = 0
+    /// Set while photos are matched ahead of time.
+    private(set) var matching: (done: Int, total: Int)?
     var path: [Place] = []
     var showsImport = false
     var error: String?
 
     @ObservationIgnored private var watcher: CardWatcher?
     @ObservationIgnored private var source: (any PhotoSource)?
+    @ObservationIgnored private var matchWork: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
 
@@ -81,8 +86,53 @@ final class AppModel {
 
     func delete(_ project: Project) async {
         guard let library, !isImporting else { return }
+        // Or the photo in progress would be written into the deleted folder.
+        pauseMatching()
+        await matchWork?.value
         do { try await offMain { try library.delete(project) } } catch { self.error = message(error) }
         await reload()
+    }
+
+    // MARK: Matching
+
+    /// Matches what is not matched yet, so that photos open and edit without waiting. The photo on screen only ever
+    /// waits for one other.
+    func matchAll(in projectID: String) {
+        guard let library, !isImporting else { return }
+        pauseMatching()
+        matchWork = Task(priority: .utility) { [previous = matchWork] in
+            await previous?.value
+            guard let photos = try? await offMain({ try library.unmatched(in: projectID) }) else { return }
+            for (index, photo) in photos.enumerated() {
+                guard !Task.isCancelled, let raw = photo.raw else { return }
+                matching = (index, photos.count)
+                // A pair that cannot be matched says so when it is opened.
+                _ = try? await Matcher.shared.develop(raw, matchedTo: photo.jpeg, edits: Edits(), in: library)
+            }
+            if !Task.isCancelled { matching = nil }
+        }
+    }
+
+    func pauseMatching() {
+        matchWork?.cancel()
+        matching = nil
+    }
+
+    /// The project on screen, if any.
+    private var openProject: String? {
+        switch path.last {
+        case .project(let id), .photo(_, let id): id
+        case nil: nil
+        }
+    }
+
+    func isOnScreen(_ isOnScreen: Bool) {
+        let isEven = Matcher.screenChanges.load(ordering: .relaxed).isMultiple(of: 2)
+        guard isOnScreen != isEven else { return }
+        Matcher.screenChanges.add(1, ordering: .relaxed)
+        if !isOnScreen { return pauseMatching() }
+        returns += 1
+        if let openProject { matchAll(in: openProject) }
     }
 
     // MARK: Edits
@@ -143,6 +193,7 @@ final class AppModel {
     /// Starts copying into an existing project, or into a new one if `projectID` is nil.
     func runImport(_ review: Review, projectID: String?, newName: String) {
         guard let library, let source, !isImporting else { return }
+        pauseMatching()
         step = .importing(ImportProgress())
         showsImport = false
         // Locking the device pauses the copy.
@@ -170,6 +221,7 @@ final class AppModel {
             UIApplication.shared.isIdleTimerDisabled = false
             background.end(success: succeeded)
             await reload()
+            if let openProject { matchAll(in: openProject) }
         }
     }
 

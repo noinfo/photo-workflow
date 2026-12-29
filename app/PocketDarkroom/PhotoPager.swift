@@ -40,6 +40,8 @@ struct PhotoPager: View {
             }
         }
         .task(id: edits) { await showEdits() }
+        // Nothing may hold up the sliders.
+        .onChange(of: edits == nil) { if edits == nil { model.matchAll(in: projectID) } else { model.pauseMatching() } }
         .task(id: model.revision) {
             guard let library = model.library else { return }
             let id = projectID
@@ -66,7 +68,6 @@ struct PhotoPager: View {
 
     /// So that the next swipe does not have to wait. The photo on screen always goes first.
     private func prepareNext() async {
-        // Nothing may hold up the sliders.
         guard edits == nil, let library = model.library, let index = photos.firstIndex(where: { $0.id == current }) else { return }
         for photo in photos[index...].prefix(2) {
             guard let raw = photo.raw, !Task.isCancelled else { continue }
@@ -105,7 +106,7 @@ private struct PhotoPage: View {
     @State private var isHolding = false
 
     private struct Work: Equatable {
-        let raw: String?, jpeg: String?, edits: Edits, isCurrent: Bool
+        let raw: String?, jpeg: String?, edits: Edits, isCurrent: Bool, returns: Int
     }
 
     private var comparing: Bool { (isHolding || showsCamera) && camera != nil }
@@ -141,7 +142,10 @@ private struct PhotoPage: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(photo.name), \(caption)")
         .accessibilityAddTraits(.isImage)
-        .task(id: Work(raw: photo.raw?.id, jpeg: photo.jpeg?.id, edits: photo.edits, isCurrent: isCurrent)) { await load() }
+        // Also after a return to the app, because leaving it stops the work.
+        .task(id: Work(
+            raw: photo.raw?.id, jpeg: photo.jpeg?.id, edits: photo.edits, isCurrent: isCurrent, returns: model.returns
+        )) { await load() }
         // The stack keeps pages that were left, and a hundred open photos would not fit in memory.
         .onDisappear {
             camera = nil
