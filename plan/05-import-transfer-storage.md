@@ -315,7 +315,7 @@ The app is in `tools/device-spike`; its README says what to tap for each test.
 
 **Results, iPad, iPadOS 27.2.1, 2026-12-29:**
 
-- Test 9, one card: works. iOS asked for permission and granted it. The card appeared as a mass storage camera, and the list of 99 ARW and 99 JPG was complete after 4 s. The source is taken to be a card reader, because it was faster than the cameras' USB 2.0 allows.
+- Test 9, card reader: works. iOS asked for permission and granted it. The card appeared as a mass storage camera, and the list of 99 ARW and 99 JPG was complete after 4 s.
 - Speed: 10 files, 155 MB, in 1.7 s (89 MB/s), all with the expected size. At that rate 100 pairs of this size take about 35 s.
 - `mediaFiles` lists the ARW files itself, and also attaches each one to its JPG. The import must not count them twice.
 - Open: tests 10 to 13, the cable, and the iPhone.
