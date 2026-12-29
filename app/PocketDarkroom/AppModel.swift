@@ -1,0 +1,186 @@
+import Core
+import Ingest
+import Observation
+import UIKit
+
+/// Runs file and database work away from the main thread.
+func offMain<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    try await Task.detached(priority: .userInitiated, operation: work).value
+}
+
+@MainActor @Observable
+final class AppModel {
+    enum Step {
+        case idle
+        case scanning(done: Int, total: Int)
+        case review(Review, free: Int64)
+        case importing(ImportProgress)
+        case finished(String, isPaused: Bool)
+    }
+
+    private(set) var library: Library?
+    private(set) var projects: [Project] = []
+    private(set) var step = Step.idle
+    private(set) var cards: [CardSource] = []
+    /// Goes up whenever photos were added or removed.
+    private(set) var revision = 0
+    var path: [String] = []
+    var showsImport = false
+    var error: String?
+
+    @ObservationIgnored private var watcher: CardWatcher?
+    @ObservationIgnored private var source: (any PhotoSource)?
+    @ObservationIgnored private var work: Task<Void, Never>?
+
+    var isImporting: Bool { if case .importing = step { true } else { false } }
+
+    func start() async {
+        guard library == nil else { return }
+        do {
+            library = try await offMain {
+                let support = try FileManager.default.url(
+                    for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+                )
+                return try Library(root: support.appendingPathComponent("PocketDarkroom", isDirectory: true))
+            }
+        } catch {
+            self.error = "The photo library could not be opened. \(message(error))"
+            return
+        }
+        await reload()
+        let watcher = CardWatcher { cards in Task { @MainActor in self.cardsChanged(cards) } }
+        self.watcher = watcher
+        watcher.start()
+    }
+
+    func reload() async {
+        guard let library else { return }
+        do { projects = try await offMain { try library.projects() } } catch { self.error = message(error) }
+        revision += 1
+    }
+
+    // MARK: Projects
+
+    func rename(_ project: Project, to name: String) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let library, !name.isEmpty else { return }
+        do { try await offMain { try library.rename(project, to: name) } } catch { self.error = message(error) }
+        await reload()
+    }
+
+    func delete(_ project: Project) async {
+        guard let library, !isImporting else { return }
+        do { try await offMain { try library.delete(project) } } catch { self.error = message(error) }
+        await reload()
+    }
+
+    // MARK: Import
+
+    private func cardsChanged(_ new: [CardSource]) {
+        let known = cards
+        cards = new
+        guard let added = new.first(where: { card in !known.contains { $0 === card } }), !isImporting else { return }
+        scan(added)
+    }
+
+    /// The button, for a card that is already plugged in.
+    func openImport() {
+        if case .review = step { showsImport = true } else if let card = cards.last { scan(card) } else { showsImport = true }
+    }
+
+    func scan(_ source: any PhotoSource) {
+        guard let library, !isImporting else { return }
+        work?.cancel()
+        self.source = source
+        step = .scanning(done: 0, total: 0)
+        showsImport = true
+        work = Task {
+            do {
+                let importer = Importer(library: library, source: source) { SHA256Hasher() }
+                let review = try await importer.review { done, total in
+                    DispatchQueue.main.async {
+                        if case .scanning = self.step { self.step = .scanning(done: done, total: total) }
+                    }
+                }
+                let free = try await offMain { try freeSpace(library.root) }
+                guard !Task.isCancelled else { return }
+                step = .review(review, free: free)
+            } catch {
+                guard !Task.isCancelled else { return }
+                step = .finished(
+                    error is SourceDisconnected
+                        ? "The camera or card was unplugged. Plug it in again to continue."
+                        : "The photos could not be read. \(message(error))",
+                    isPaused: true
+                )
+            }
+        }
+    }
+
+    /// Starts copying into an existing project, or into a new one if `projectID` is nil.
+    func runImport(_ review: Review, projectID: String?, newName: String) {
+        guard let library, let source, !isImporting else { return }
+        step = .importing(ImportProgress())
+        showsImport = false
+        // Locking the device pauses the copy.
+        UIApplication.shared.isIdleTimerDisabled = true
+        let background = BackgroundImport(title: "Importing photos") { self.cancel() }
+        work = Task {
+            var succeeded = false
+            do {
+                let id = if let projectID { projectID } else { try await offMain { try library.createProject(newName).id } }
+                path = [id]
+                let importer = Importer(library: library, source: source) { SHA256Hasher() }
+                let result = try await importer.run(review.new, into: id) { progress in
+                    DispatchQueue.main.async {
+                        guard case .importing = self.step else { return }
+                        self.step = .importing(progress)
+                        self.revision += 1
+                        background.update(progress)
+                    }
+                }
+                if case .complete = result { succeeded = true }
+                step = .finished(text(result, count: review.new.count), isPaused: !succeeded)
+            } catch {
+                step = .finished("The import stopped. What was copied is safe. \(message(error))", isPaused: true)
+            }
+            UIApplication.shared.isIdleTimerDisabled = false
+            background.end(success: succeeded)
+            await reload()
+        }
+    }
+
+    func cancel() { work?.cancel() }
+
+    func closeImport() {
+        if !isImporting {
+            work?.cancel()
+            step = .idle
+        }
+        showsImport = false
+    }
+
+    private func text(_ result: ImportResult, count: Int) -> String {
+        switch result {
+        case .complete(let failed) where failed.isEmpty:
+            "All \(count) files are copied and checked. You can unplug."
+        case .complete(let failed):
+            "\(count - failed.count) files are copied and checked. These could not be copied: "
+                + failed.joined(separator: ", ") + ". Keep the card and try again."
+        case .paused(.disconnected):
+            "Import paused. Plug the camera or card in again to continue. What was copied is safe."
+        case .paused(.cancelled):
+            "Import stopped. What was copied is safe. Import again to continue."
+        case .paused(.noSpace):
+            "Import paused because this device is full. Free up space, then import again to continue."
+        }
+    }
+}
+
+func message(_ error: any Error) -> String {
+    (error as? DatabaseError)?.description ?? error.localizedDescription
+}
+
+private func freeSpace(_ url: URL) throws -> Int64 {
+    try url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage ?? 0
+}

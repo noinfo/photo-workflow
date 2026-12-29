@@ -205,6 +205,12 @@ A usable project shell that can import, pair, and display a shoot reliably.
 - No source file is modified.
 - TestFlight/Ad Hoc build installs and runs on both devices.
 
+### Status (2026-12-29)
+
+First slice written: projects (create, rename, delete), import from a camera, card reader, or picked folder with review sheet, pairing, duplicate check, checked copying and resume, and the photo grid. Not run on a device yet.
+
+Still missing in Phase 1: choosing the JPEG for an uncertain RAW (05 §4), picking single photos in the review sheet when space is short, opening a photo, selection, archive, storage dashboard, and logging.
+
 ---
 
 ## 5. Phase 2 — Match + basic editor (4–6 weeks)

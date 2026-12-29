@@ -2,7 +2,7 @@
 
 Pocket Darkroom: a Sony RAW+JPEG match + share workflow for iPhone/iPad.
 
-- Current phase: 0 (de-risk + agent setup). No app target yet; the match test tool is in `tools/match-spike`, the device test app in `tools/device-spike` (commands in their READMEs).
+- Current phase: 1 (foundation + ingest). The app is `app/PocketDarkroom.xcodeproj`, with its logic in the package `app/DarkroomKit`; the match test tool is in `tools/match-spike`, the device test app in `tools/device-spike` (commands in their READMEs).
 - Start here: README.md; plan docs live in plan/.
 - Project shape: personal-first; optional App Store release later.
 - Current agent stack: Claude Code (paid, limited usage) for hard reasoning/review; local Qwen4 (limited context) for small, well-scoped tasks; open-weight models for drafts/experiments.
@@ -52,32 +52,29 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 
 ## Build
 
-The app target does not exist yet. These are the intended commands once `app/PocketDarkroom.xcodeproj` exists:
-
 ```bash
 xcodebuild -project app/PocketDarkroom.xcodeproj -scheme PocketDarkroom \
   -destination 'platform=iOS Simulator,name=iPhone 16 Pro' build
 ```
 
-Do not claim a build passed until the project exists and the command runs.
+Do not claim a build passed until the command ran.
 
 ## Test
 
 ```bash
-xcodebuild test -project app/PocketDarkroom.xcodeproj -scheme PocketDarkroom \
-  -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+swift test --package-path app/DarkroomKit
 
 # One test:
-xcodebuild test -project app/PocketDarkroom.xcodeproj -scheme PocketDarkroom \
-  -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
-  -only-testing:PocketDarkroomTests/PairingTests
+swift test --package-path app/DarkroomKit --filter resumesAfterUnplugging
 ```
+
+`Core` and `Ingest` also build and test on Linux, with `libsqlite3-dev` installed. There is no app test target yet; the app target holds only screens and the connection to the system.
 
 Use a simulator for layout/logic. Use the iPhone 16 Pro and iPad Pro 12.9" M1 for RAW performance, color, card-reader, iCloud, and print checks.
 
 ## Modules (planned)
 
-- `Core`: models, SQLite/GRDB, files, logging. No Core Image, no SwiftUI.
+- `Core`: models, SQLite, files, logging. No Core Image, no SwiftUI.
 - `Ingest`: import sources (connected camera/card reader, folder), pairing, verified copy, resume. No rendering.
 - `Imaging`: `CIRAWFilter`, LUT fit/apply, color math. No UI.
 - `Editor`: edit stack, preview/full render. Calls `Imaging`.

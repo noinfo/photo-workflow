@@ -1,0 +1,25 @@
+name: app
+
+on:
+  pull_request:
+    paths: ["app/**", ".github/workflows/app.yml"]
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/app.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift test --package-path DarkroomKit
+      - run: >-
+          xcodebuild build -project PocketDarkroom.xcodeproj -scheme PocketDarkroom
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,10 @@
+xcuserdata/
+*.xcuserstate
+build/
+.build/
+DerivedData/
+*.ARW
+*.arw
+*.JPG
+*.jpg
+*.jpeg
