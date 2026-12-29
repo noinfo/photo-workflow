@@ -26,8 +26,8 @@ public struct LocalCorrection: Sendable {
         let camera = jpeg.reduced(width: w, height: h)
         let count = w * h
 
-        func average(_ value: (Int) -> Float) -> [Float] {
-            boxAverage((0..<count).map(value), width: w, height: h, radius: Self.radius)
+        func average(_ value: @Sendable (Int) -> Float) -> [Float] {
+            boxAverage(parallelRows(h, width: w) { y, out in for x in 0..<w { out[x] = value(y * w + x) } }, width: w, height: h, radius: Self.radius)
         }
         let mean = (0..<3).map { c in average { guide[$0][c] } }
         // Covariance of the guide: 00 01 02 11 12 22.
@@ -37,42 +37,40 @@ public struct LocalCorrection: Sendable {
         for plane in 0..<3 {
             let target = average { camera[$0][plane] - guide[$0][plane] }
             let cross = (0..<3).map { c in average { (camera[$0][plane] - guide[$0][plane]) * guide[$0][c] } }
-            var raw = [[Float]](repeating: [Float](repeating: 0, count: count), count: 4)
-            for i in 0..<count {
-                let m = SIMD3(mean[0][i], mean[1][i], mean[2][i])
+            let raw: [SIMD4<Float>] = parallelRows(h, width: w) { y, out in for x in 0..<w {
+                let i = y * w + x, m = SIMD3(mean[0][i], mean[1][i], mean[2][i])
                 func cov(_ k: Int) -> Float { products[k][i] - m[pairs[k].0] * m[pairs[k].1] }
                 let row0 = SIMD3(cov(0) + Self.calm, cov(1), cov(2))
                 let row1 = SIMD3(cov(1), cov(3) + Self.calm, cov(4))
                 let row2 = SIMD3(cov(2), cov(4), cov(5) + Self.calm)
                 let right = SIMD3(cross[0][i], cross[1][i], cross[2][i]) - m * target[i]
                 let a = solve(row0, row1, row2, right)
-                raw[0][i] = a.x; raw[1][i] = a.y; raw[2][i] = a.z
-                raw[3][i] = target[i] - (a * m).sum()
-            }
-            let smooth = raw.map { boxAverage($0, width: w, height: h, radius: Self.radius) }
+                out[x] = SIMD4(a, target[i] - (a * m).sum())
+            } }
+            let smooth = boxAverage(raw, width: w, height: h, radius: Self.radius)
             for i in 0..<count {
-                result[i * 3 + plane] = SIMD4(smooth[0][i], smooth[1][i], smooth[2][i], smooth[3][i])
+                result[i * 3 + plane] = smooth[i]
             }
         }
         coefficients = result
     }
 
     public func apply(to image: FloatImage) -> FloatImage {
-        var out = image
         let stepX = Float(width) / Float(image.width), stepY = Float(height) / Float(image.height)
-        for y in 0..<image.height {
-            let v = min(max((Float(y) + 0.5) * stepY - 0.5, 0), Float(height - 1))
-            let y0 = Int(v), y1 = min(y0 + 1, height - 1), fy = v - Float(y0)
-            for x in 0..<image.width {
-                let u = min(max((Float(x) + 0.5) * stepX - 0.5, 0), Float(width - 1))
-                let x0 = Int(u), x1 = min(x0 + 1, width - 1), fx = u - Float(x0)
-                let i = y * image.width + x
-                let color = SIMD4(image.planes[0].values[i], image.planes[1].values[i], image.planes[2].values[i], 1)
-                for plane in 0..<3 {
+        var out = image
+        for plane in 0..<3 {
+            out.planes[plane].values = parallelRows(image.height, width: image.width) { y, line in
+                let v = min(max((Float(y) + 0.5) * stepY - 0.5, 0), Float(height - 1))
+                let y0 = Int(v), y1 = min(y0 + 1, height - 1), fy = v - Float(y0)
+                for x in 0..<image.width {
+                    let u = min(max((Float(x) + 0.5) * stepX - 0.5, 0), Float(width - 1))
+                    let x0 = Int(u), x1 = min(x0 + 1, width - 1), fx = u - Float(x0)
+                    let i = y * image.width + x
+                    let color = SIMD4(image.planes[0].values[i], image.planes[1].values[i], image.planes[2].values[i], 1)
                     let a = coefficients[(y0 * width + x0) * 3 + plane], b = coefficients[(y0 * width + x1) * 3 + plane]
                     let c = coefficients[(y1 * width + x0) * 3 + plane], d = coefficients[(y1 * width + x1) * 3 + plane]
                     let top = a + (b - a) * fx, bottom = c + (d - c) * fx
-                    out.planes[plane].values[i] += ((top + (bottom - top) * fy) * color).sum()
+                    line[x] = image.planes[plane].values[i] + ((top + (bottom - top) * fy) * color).sum()
                 }
             }
         }
@@ -90,24 +88,32 @@ private func solve(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, _ r:
     return (bc * r.x + ca * r.y + ab * r.z) / (a * bc).sum()
 }
 
-private func boxAverage(_ values: [Float], width: Int, height: Int, radius: Int) -> [Float] {
-    func pass(_ input: [Float], count: Int, step: Int, lines: Int, lineStep: Int) -> [Float] {
-        var output = input
-        for line in 0..<lines {
-            let start = line * lineStep
-            for i in 0..<count {
-                let low = max(0, i - radius), high = min(count - 1, i + radius)
-                var sum: Float = 0
-                for k in low...high { sum += input[start + k * step] }
-                output[start + i * step] = sum / Float(high - low + 1)
-            }
+/// Something that can be averaged: one value, or several side by side.
+private protocol Averageable: BitwiseCopyable, Sendable {
+    static var zero: Self { get }
+    static func + (a: Self, b: Self) -> Self
+    static func / (a: Self, b: Float) -> Self
+}
+extension Float: Averageable {}
+extension SIMD4<Float>: Averageable {}
+
+private func boxAverage<T: Averageable>(_ values: [T], width: Int, height: Int, radius: Int) -> [T] {
+    let across: [T] = parallelRows(height, width: width) { y, out in
+        for x in 0..<width {
+            let low = max(0, x - radius), high = min(width - 1, x + radius)
+            var sum = T.zero
+            for k in low...high { sum = sum + values[y * width + k] }
+            out[x] = sum / Float(high - low + 1)
         }
-        return output
     }
-    return pass(
-        pass(values, count: width, step: 1, lines: height, lineStep: width),
-        count: height, step: width, lines: width, lineStep: 1
-    )
+    return parallelRows(height, width: width) { y, out in
+        let low = max(0, y - radius), high = min(height - 1, y + radius)
+        for x in 0..<width {
+            var sum = T.zero
+            for k in low...high { sum = sum + across[k * width + x] }
+            out[x] = sum / Float(high - low + 1)
+        }
+    }
 }
 
 extension FloatImage {
@@ -123,16 +129,17 @@ extension FloatImage {
 
     /// Averages down to a smaller size.
     func reduced(width w: Int, height h: Int) -> [SIMD3<Float>] {
-        var out = [SIMD3<Float>](repeating: .zero, count: w * h)
-        for row in 0..<h { for column in 0..<w {
-            let ys = (row * height / h)..<((row + 1) * height / h), xs = (column * width / w)..<((column + 1) * width / w)
-            var sum = SIMD3<Float>.zero
-            for y in ys { for x in xs {
-                let i = y * width + x
-                sum += SIMD3(planes[0].values[i], planes[1].values[i], planes[2].values[i])
-            } }
-            out[row * w + column] = sum / Float(ys.count * xs.count)
-        } }
-        return out
+        parallelRows(h, width: w) { row, out in
+            let ys = (row * height / h)..<((row + 1) * height / h)
+            for column in 0..<w {
+                let xs = (column * width / w)..<((column + 1) * width / w)
+                var sum = SIMD3<Float>.zero
+                for y in ys { for x in xs {
+                    let i = y * width + x
+                    sum += SIMD3(planes[0].values[i], planes[1].values[i], planes[2].values[i])
+                } }
+                out[column] = sum / Float(ys.count * xs.count)
+            }
+        }
     }
 }

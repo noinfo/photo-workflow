@@ -128,11 +128,10 @@ private struct PhotoPage: View {
         }
         guard let raw = photo.raw else { return }
         do {
-            var file = library.preview(ofRAW: raw, matchedTo: photo.jpeg)
+            let file = library.preview(ofRAW: raw, matchedTo: photo.jpeg)
             // The neighbors only show what is already finished.
-            if isCurrent { file = try await Matcher.shared.develop(raw, matchedTo: photo.jpeg, in: library) }
-            let done = file
-            let image = try await offMain { picture(done) }
+            if isCurrent { _ = try await Matcher.shared.develop(raw, matchedTo: photo.jpeg, in: library) }
+            let image = try await offMain { FileManager.default.fileExists(atPath: file.path) ? picture(file) : nil }
             guard !Task.isCancelled else { return }
             developed = image
         } catch is CancellationError {

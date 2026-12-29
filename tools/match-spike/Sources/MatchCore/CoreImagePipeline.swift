@@ -37,8 +37,21 @@ public func cameraJPEG(_ url: URL) throws -> CIImage {
     return image
 }
 
-/// Scales both images to one working size and fits the match.
+/// Scales both images to one working size and fits the match, with scores.
 public func match(raw: CIImage, jpeg: CIImage, maxEdge: CGFloat = 3000, context: CIContext) throws -> MatchResult {
+    let (raw, jpeg) = try sameSize(raw: raw, jpeg: jpeg, maxEdge: maxEdge, context: context)
+    return try match(raw: raw, jpeg: jpeg)
+}
+
+/// The same without scores, which takes half the time.
+public func fitMatch(raw: CIImage, jpeg: CIImage, maxEdge: CGFloat = 3000, context: CIContext) throws -> MatchFit {
+    let (raw, jpeg) = try sameSize(raw: raw, jpeg: jpeg, maxEdge: maxEdge, context: context)
+    return fitMatch(raw: raw, jpeg: jpeg)
+}
+
+private func sameSize(
+    raw: CIImage, jpeg: CIImage, maxEdge: CGFloat, context: CIContext
+) throws -> (raw: PixelImage, jpeg: PixelImage) {
     let rawAspect = raw.extent.width / raw.extent.height
     let jpegAspect = jpeg.extent.width / jpeg.extent.height
     guard abs(rawAspect / jpegAspect - 1) <= 0.01 else {
@@ -48,9 +61,9 @@ public func match(raw: CIImage, jpeg: CIImage, maxEdge: CGFloat = 3000, context:
     let scale = min(maxEdge, longEdge(raw), longEdge(jpeg)) / longEdge(jpeg)
     let width = Int((jpeg.extent.width * scale).rounded())
     let height = Int((jpeg.extent.height * scale).rounded())
-    return try match(
-        raw: pixels(raw, width: width, height: height, context: context),
-        jpeg: pixels(jpeg, width: width, height: height, context: context)
+    return (
+        pixels(raw, width: width, height: height, context: context),
+        pixels(jpeg, width: width, height: height, context: context)
     )
 }
 
@@ -86,22 +99,22 @@ func floatPixels(_ image: CIImage, width: Int, height: Int, context: CIContext) 
 }
 
 /// The full match at the size of the JPEG: color on the GPU, then detail, then local correction.
-/// shortcut: the last two run on the CPU with about 1 GB at 20 MP, move it to the GPU for the app.
-public func matchedImage(_ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext) -> CIImage {
-    picture(finished(result, raw: raw, jpeg: jpeg, context: context).image)
+/// shortcut: the last two run on the CPU with about 1 GB at 20 MP, move them to the GPU for a zoomable full size.
+public func matchedImage(_ fit: MatchFit, raw: CIImage, jpeg: CIImage, context: CIContext) -> CIImage {
+    picture(finished(fit, raw: raw, jpeg: jpeg, context: context).image)
 }
 
 private func finished(
-    _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
+    _ fit: MatchFit, raw: CIImage, jpeg: CIImage, context: CIContext
 ) -> (image: FloatImage, camera: FloatImage, detail: DetailTransfer) {
     let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
-    let color = result.alignment.warped(floatPixels(
-        applying(result.lut, to: resized(raw, width: width, height: height)),
+    let color = fit.alignment.warped(floatPixels(
+        applying(fit.lut, to: resized(raw, width: width, height: height)),
         width: width, height: height, context: context
     ))
     let camera = floatPixels(jpeg, width: width, height: height, context: context)
-    // Nine pieces across the frame are enough to measure the detail.
-    let w = min(640, width / 3), h = min(640, height / 3)
+    // Nine pieces across the frame are enough to measure the detail, at most a quarter of it in all.
+    let w = min(640, width / 6), h = min(640, height / 6)
     var pieces: [(matched: FloatImage, jpeg: FloatImage)] = []
     for row in 0..<3 { for column in 0..<3 {
         let x = (width - w) * column / 2, y = (height - h) * row / 2
@@ -125,7 +138,7 @@ public func checkedMatch(
     _ result: MatchResult, raw: CIImage, jpeg: CIImage, context: CIContext
 ) -> (image: CIImage, detail: DetailTransfer, check: (error: ColorError, spots: [ColorSpot])) {
     let width = Int(jpeg.extent.width), height = Int(jpeg.extent.height)
-    let (finished, camera, detail) = finished(result, raw: raw, jpeg: jpeg, context: context)
+    let (finished, camera, detail) = finished(result.fit, raw: raw, jpeg: jpeg, context: context)
     let smallWidth = min(300, width), smallHeight = max(1, height * smallWidth / width)
     let neutral = result.alignment.warped(floatPixels(raw, width: width, height: height, context: context))
     let check = finalCheck(

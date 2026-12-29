@@ -4,6 +4,11 @@
 /// lens, and then the two show different things toward the edges. Coordinates are measured from
 /// the center, in units of half the long edge, so one alignment works at every size.
 public struct Alignment: Sendable {
+    /// A piece of the JPEG that was found in the RAW, or not, if the score is zero.
+    struct Block: BitwiseCopyable {
+        var u = SIMD2<Double>.zero, offset = SIMD2<Double>.zero, score = 0.0
+    }
+
     /// Shift x, shift y, and stretch by 1, r², r⁴.
     var terms: [Double] = [0, 0, 0, 0, 0]
     /// Average correlation of the matched blocks, 1 is perfect, 0 if nothing could be compared.
@@ -33,19 +38,23 @@ public struct Alignment: Sendable {
             guard min(w, h) >= 2 * (block + 2 * range) else { continue }
             let camera = jpeg.texture(width: w, height: h)
             let moved = warped(raw.texture(width: w, height: h))
-            var points: [(u: SIMD2<Double>, offset: SIMD2<Double>, score: Double)] = []
             let half = Double(max(w, h)) / 2, columns = 14, rows = max(2, 14 * h / w)
-            for row in 0..<rows { for column in 0..<columns {
-                let x = range + (w - 2 * range - block) * column / (columns - 1)
-                let y = range + (h - 2 * range - block) * row / (rows - 1)
-                let u = (SIMD2(Double(x), Double(y)) + Double(block) / 2 - SIMD2(Double(w), Double(h)) / 2) / half
-                // Past the end of the RAW only its repeated edge is left, which misleads the search.
-                let source = u + offset(u), reach = Double(block) / 2 / half
-                guard abs(source.x) + reach <= Double(w) / 2 / half, abs(source.y) + reach <= Double(h) / 2 / half,
-                      let found = bestOffset(of: camera, in: moved, x: x, y: y, block: block, range: range)
-                else { continue }
-                points.append((u, offset(u) + found.offset / half, found.score))
-            } }
+            let current = self
+            let blocks: [Block] = parallelRows(rows, width: columns) { row, out in
+                for column in 0..<columns {
+                    out[column] = Block()
+                    let x = range + (w - 2 * range - block) * column / (columns - 1)
+                    let y = range + (h - 2 * range - block) * row / (rows - 1)
+                    let u = (SIMD2(Double(x), Double(y)) + Double(block) / 2 - SIMD2(Double(w), Double(h)) / 2) / half
+                    // Past the end of the RAW only its repeated edge is left, which misleads the search.
+                    let source = u + current.offset(u), reach = Double(block) / 2 / half
+                    guard abs(source.x) + reach <= Double(w) / 2 / half, abs(source.y) + reach <= Double(h) / 2 / half,
+                          let found = bestOffset(of: camera, in: moved, x: x, y: y, block: block, range: range)
+                    else { continue }
+                    out[column] = Block(u: u, offset: current.offset(u) + found.offset / half, score: found.score)
+                }
+            }
+            let points = blocks.filter { $0.score > 0 }
             guard points.count >= 12 else { continue }
             fit(points, tolerance: 1 / half)
             score = points.map { $0.score }.reduce(0, +) / Double(points.count)
@@ -54,7 +63,7 @@ public struct Alignment: Sendable {
     }
 
     /// Weighted least squares, repeated so that wrong block matches lose their say.
-    private mutating func fit(_ points: [(u: SIMD2<Double>, offset: SIMD2<Double>, score: Double)], tolerance: Double) {
+    private mutating func fit(_ points: [Block], tolerance: Double) {
         var weights = points.map { $0.score }
         for _ in 0..<8 {
             var m = Array(repeating: [Double](repeating: 0, count: 6), count: 5)
@@ -85,41 +94,55 @@ public struct Alignment: Sendable {
     }
 
     /// Moves the RAW so that it lies on the JPEG.
-    func warped(_ plane: Plane) -> Plane {
-        let w = plane.width, h = plane.height
-        guard largestOffset(width: w, height: h) * Double(max(w, h)) > 0.25 else { return plane }
-        var out = plane
+    func warped(_ planes: [Plane]) -> [Plane] {
+        let w = planes[0].width, h = planes[0].height
+        guard largestOffset(width: w, height: h) * Double(max(w, h)) > 0.25 else { return planes }
         let half = Double(max(w, h)) / 2, centerX = Double(w - 1) / 2, centerY = Double(h - 1) / 2
         // Catmull-Rom, which keeps more sharpness than a linear blend.
-        func weights(_ t: Float) -> SIMD4<Float> {
+        @Sendable func weights(_ t: Float) -> SIMD4<Float> {
             let t2 = t * t, t3 = t2 * t
             return SIMD4(-t3 + 2 * t2 - t, 3 * t3 - 5 * t2 + 2, -3 * t3 + 4 * t2 + t, t3 - t2) / 2
         }
-        plane.values.withUnsafeBufferPointer { input in
-            out.values.withUnsafeMutableBufferPointer { output in
-                for y in 0..<h { for x in 0..<w {
-                    let u = SIMD2(Double(x) - centerX, Double(y) - centerY) / half
-                    let d = offset(u) * half
-                    let px = Double(x) + d.x, py = Double(y) + d.y
-                    let fx = px.rounded(.down), fy = py.rounded(.down)
-                    let wx = weights(Float(px - fx)), wy = weights(Float(py - fy))
-                    var sum: Float = 0
-                    for j in 0..<4 {
-                        let row = min(max(Int(fy) + j - 1, 0), h - 1) * w
-                        var line = SIMD4<Float>.zero
-                        for i in 0..<4 { line[i] = input[row + min(max(Int(fx) + i - 1, 0), w - 1)] }
-                        sum += (line * wx).sum() * wy[j]
+        // The planes of one row lie next to each other here, because they share the position.
+        let count = planes.count
+        let moved: [Float] = parallelRows(h, width: w * count) { y, out in
+            for x in 0..<w {
+                let u = SIMD2(Double(x) - centerX, Double(y) - centerY) / half
+                let d = offset(u) * half
+                let px = Double(x) + d.x, py = Double(y) + d.y
+                let fx = px.rounded(.down), fy = py.rounded(.down)
+                let wx = weights(Float(px - fx)), wy = weights(Float(py - fy))
+                let left = Int(fx) - 1, top = Int(fy) - 1
+                for p in 0..<count {
+                    out[p * w + x] = planes[p].values.withUnsafeBufferPointer { input in
+                        var sum: Float = 0
+                        for j in 0..<4 {
+                            let row = min(max(top + j, 0), h - 1) * w
+                            var line = SIMD4<Float>.zero
+                            if left >= 0, left + 4 <= w {
+                                line = UnsafeRawPointer(input.baseAddress! + row + left).loadUnaligned(as: SIMD4<Float>.self)
+                            } else {
+                                for i in 0..<4 { line[i] = input[row + min(max(left + i, 0), w - 1)] }
+                            }
+                            sum += (line * wx).sum() * wy[j]
+                        }
+                        return sum
                     }
-                    output[y * w + x] = sum
-                } }
+                }
             }
         }
-        return out
+        return (0..<count).map { p in
+            Plane(width: w, height: h, values: parallelRows(h, width: w) { y, out in
+                moved.withUnsafeBufferPointer { out.update(from: $0.baseAddress! + (y * count + p) * w, count: w) }
+            })
+        }
     }
+
+    func warped(_ plane: Plane) -> Plane { warped([plane])[0] }
 
     public func warped(_ image: FloatImage) -> FloatImage {
         var out = image
-        for i in 0..<3 { out.planes[i] = warped(image.planes[i]) }
+        out.planes = warped(image.planes)
         return out
     }
 
@@ -146,14 +169,19 @@ private func bestOffset(
     guard power / Float(block * block) > 1.5e-5 else { return nil }
     camera.values.withUnsafeBufferPointer { a in raw.values.withUnsafeBufferPointer { b in
         for dy in -range...range { for dx in -range...range {
-            var dot: Float = 0, other: Float = 0
+            var dots = SIMD4<Float>.zero, others = dots
             for j in 0..<block {
-                let p = (y + j) * camera.width + x, q = (y + j + dy) * raw.width + x + dx
-                for i in 0..<block {
-                    dot += a[p + i] * b[q + i]
-                    other += b[q + i] * b[q + i]
+                let p = UnsafeRawPointer(a.baseAddress! + (y + j) * camera.width + x)
+                let q = UnsafeRawPointer(b.baseAddress! + (y + j + dy) * raw.width + x + dx)
+                // Block sizes are multiples of four.
+                for i in stride(from: 0, to: block * 4, by: 16) {
+                    let one = p.loadUnaligned(fromByteOffset: i, as: SIMD4<Float>.self)
+                    let two = q.loadUnaligned(fromByteOffset: i, as: SIMD4<Float>.self)
+                    dots += one * two
+                    others += two * two
                 }
             }
+            let dot = dots.sum(), other = others.sum()
             scores[(dy + range) * side + dx + range] = other > 0 ? dot / (power * other).squareRoot() : 0
         } }
     } }
@@ -172,25 +200,26 @@ private func bestOffset(
 extension PixelImage {
     /// Lightness without its slow changes, scaled down: only what blocks can be recognized by.
     func texture(width w: Int, height h: Int) -> Plane {
-        var small = Plane(width: w, height: h, values: [Float](repeating: 0, count: w * h))
-        for row in 0..<h { for column in 0..<w {
-            let ys = (row * height / h)..<((row + 1) * height / h), xs = (column * width / w)..<((column + 1) * width / w)
-            var sum: Float = 0
-            for y in ys { for x in xs { sum += luma(color(x, y)) } }
-            small.values[row * w + column] = sum / Float(ys.count * xs.count)
-        } }
+        let small = Plane(width: w, height: h, values: parallelRows(h, width: w) { row, out in
+            let ys = (row * height / h)..<((row + 1) * height / h)
+            for column in 0..<w {
+                let xs = (column * width / w)..<((column + 1) * width / w)
+                var sum: Float = 0
+                for y in ys { for x in xs { sum += luma(color(x, y)) } }
+                out[column] = sum / Float(ys.count * xs.count)
+            }
+        })
         let slow = small.smoothed(step: 1).smoothed(step: 2).smoothed(step: 4)
-        for i in small.values.indices { small.values[i] -= slow.values[i] }
-        return small
+        return small.minus(slow)
     }
 
     init(_ image: FloatImage) {
-        self.init(width: image.width, height: image.height, rgba: image.rgba.map { UInt8(($0 * 255).rounded()) })
+        self.init(width: image.width, height: image.height, rgba: image.converted { UInt8(($0 * 255).rounded()) })
     }
 }
 
 extension FloatImage {
     init(_ image: PixelImage) {
-        self.init(width: image.width, height: image.height, rgba: image.rgba.map { Float($0) / 255 })
+        self.init(width: image.width, height: image.height) { Float(image.rgba[$0]) / 255 }
     }
 }
