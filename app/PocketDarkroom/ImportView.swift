@@ -154,7 +154,14 @@ struct ImportStatus: View {
                 Button("OK") { model.closeImport() }
             }
         default:
-            if let matching = model.matching {
+            if let preparing = model.preparing {
+                bar {
+                    ProgressView(value: Double(preparing.done), total: Double(preparing.total)) {
+                        Text("Preparing photos \(preparing.done)/\(preparing.total)").monospacedDigit()
+                    }
+                    Button("Stop") { model.shareWork?.cancel() }
+                }
+            } else if let matching = model.matching {
                 ProgressView(value: Double(matching.done), total: Double(matching.total)) {
                     Text("Matching RAWs \(matching.done + 1)/\(matching.total)").font(.footnote).monospacedDigit()
                 }

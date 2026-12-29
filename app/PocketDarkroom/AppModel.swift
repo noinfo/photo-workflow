@@ -33,6 +33,9 @@ final class AppModel {
     private(set) var returns = 0
     /// Set while photos are matched ahead of time.
     private(set) var matching: (done: Int, total: Int)?
+    /// Set while photos are prepared for sharing.
+    var preparing: (done: Int, total: Int)?
+    var sharedFiles: SharedFiles?
     var path: [Place] = []
     var showsImport = false
     var error: String?
@@ -40,6 +43,7 @@ final class AppModel {
     @ObservationIgnored private var watcher: CardWatcher?
     @ObservationIgnored private var source: (any PhotoSource)?
     @ObservationIgnored private var matchWork: Task<Void, Never>?
+    @ObservationIgnored var shareWork: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
 
@@ -60,6 +64,7 @@ final class AppModel {
             self.error = "The photo library could not be opened. \(message(error))"
             return
         }
+        await removeOldShares()
         await reload()
         #if targetEnvironment(simulator)
         await openDemo()

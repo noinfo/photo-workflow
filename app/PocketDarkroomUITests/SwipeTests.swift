@@ -37,6 +37,22 @@ final class SwipeTests: XCTestCase {
         expect(32, app)
     }
 
+    func testSharingSelectedPhotos() {
+        let app = openPhoto30(.portrait)
+        app.navigationBars["DEMO30"].buttons.firstMatch.tap()
+        app.buttons["Select"].tap()
+        for number in [28, 30] {
+            let tile = app.buttons["demo\(number), RAW and JPEG"]
+            XCTAssert(tile.waitForExistence(timeout: 10), app.debugDescription)
+            tile.tap()
+        }
+        app.buttons["Share 2"].tap()
+        let sheet = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier IN %@", ["ActivityListView", "UIActivityContentView"])
+        ).firstMatch
+        XCTAssert(sheet.waitForExistence(timeout: 30), app.debugDescription)
+    }
+
     func testSwipingUpright() { swipeAround(.portrait) }
     func testSwipingSideways() { swipeAround(.landscapeLeft) }
 }

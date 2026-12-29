@@ -6,7 +6,10 @@ struct PhotoGrid: View {
     let projectID: String
     @State private var photos: [Photo] = []
     @State private var showsAttention = false
+    /// Nil while not selecting.
+    @State private var selection: Set<String>?
 
+    private var visible: [Photo] { showsAttention && !model.isImporting ? attention : photos }
     private var attention: [Photo] { photos.filter { $0.confidence == .ambiguous || $0.confidence == .unpaired } }
 
     var body: some View {
@@ -21,14 +24,36 @@ struct PhotoGrid: View {
                 .padding(.horizontal)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 2)], spacing: 2) {
-                ForEach(showsAttention && !model.isImporting ? attention : photos) { photo in
-                    NavigationLink(value: Place.photo(photo.id, project: projectID)) { PhotoTile(photo: photo) }
+                ForEach(visible) { photo in
+                    if let selection {
+                        let isSelected = selection.contains(photo.id)
+                        Button { self.selection?.formSymmetricDifference([photo.id]) } label: {
+                            PhotoTile(photo: photo, isSelected: isSelected)
+                        }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    } else {
+                        NavigationLink(value: Place.photo(photo.id, project: projectID)) { PhotoTile(photo: photo) }
+                            .buttonStyle(.plain)
+                    }
                 }
             }
         }
         .navigationTitle(model.projects.first { $0.id == projectID }?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let selection {
+                Button("Select all") { self.selection = Set(visible.map(\.id)) }
+                Button("Share \(selection.count)") {
+                    model.share(photos.filter { selection.contains($0.id) })
+                    self.selection = nil
+                }
+                .disabled(selection.isEmpty || model.preparing != nil)
+                Button("Cancel") { self.selection = nil }
+            } else {
+                Button("Select") { selection = [] }.disabled(photos.isEmpty)
+            }
+        }
         .onAppear { model.matchAll(in: projectID) }
         .task(id: model.revision) {
             guard let library = model.library else { return }
@@ -41,6 +66,8 @@ struct PhotoGrid: View {
 
 private struct PhotoTile: View {
     let photo: Photo
+    /// Nil while not selecting.
+    var isSelected: Bool?
 
     private var badge: String { photo.raw == nil ? "J" : photo.jpeg == nil ? "R" : "R/J" }
 
@@ -63,6 +90,16 @@ private struct PhotoTile: View {
                 .padding(.vertical, 2)
                 .background(.black.opacity(0.6), in: .capsule)
                 .padding(4)
+            }
+            .overlay(alignment: .topTrailing) {
+                if let isSelected {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear))
+                        .shadow(radius: 2)
+                        .padding(6)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
