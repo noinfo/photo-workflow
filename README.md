@@ -57,7 +57,7 @@ A native iPhone/iPad app that does five things well:
 - Reference hardware: iPhone 16 Pro and iPad Pro 12.9" (M1). Optimize for these first; broaden support only if the App Store release happens.
 - Core Image + Metal for RAW decode, LUT application, and adjustments.
 - `CIRAWFilter` for Sony ARW; Apple's RAW support covers the A6000, A6400/A6400A, RX100 VII, and RX100 VII A.
-- SQLite (GRDB) as the system of record; files for LUTs and proxies.
+- SQLite built into iOS as the system of record; files for LUTs and proxies.
 - Port the MIT-licensed LUTzy reverse-LUT extractor for the MVP; improve the fit later.
 - No cloud dependency, no analytics by default, no account required.
 - Agent-first implementation: vertical slices, tests as the contract, CI on every change, human review before merge. Current stack: Claude Code (paid, limited usage) for hard reasoning/review; local Qwen4 (limited context) for small, well-scoped tasks; open-weight models as fallback/experiments. See [14-ai-agent-development.md](plan/14-ai-agent-development.md).
@@ -134,7 +134,7 @@ A native iPhone/iPad app that does five things well:
 | D-003 | SD-card-first ingest; wireless JPEG is complementary, not the RAW path | Superseded by D-023 |
 | D-004 | Local-first; no cloud dependency or account for the MVP | Proposed |
 | D-005 | Reference originals by default; optional "consolidate project" copy | Superseded by D-022 |
-| D-006 | SQLite/GRDB as system of record; files for LUTs and proxies | Proposed |
+| D-032 | SQLite built into iOS as system of record; files for LUTs and proxies | Accepted |
 | D-007 | Port the MIT LUTzy reverse-LUT extractor for the MVP | Proposed |
 | D-008 | Share the camera JPEG untouched when there are no edits; render from RAW when edited | Proposed |
 | D-009 | Printing is a later phase; Selphy via AirPrint; A4 zine via a template | Proposed |

@@ -187,7 +187,7 @@ A usable project shell that can import, pair, and display a shoot reliably.
 ### Work
 
 - Xcode project, Swift packages, CI, TestFlight/Ad Hoc pipeline.
-- SQLite/GRDB schema, migrations, repositories.
+- SQLite schema, migrations, repositories.
 - Projects list, create/open/rename/archive.
 - Import from the camera by cable or from a card reader, with the folder picker as fallback:
   - scan, metadata, pair, dedupe, copy JPEGs then RAWs, verify, resume.

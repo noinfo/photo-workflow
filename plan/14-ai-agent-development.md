@@ -122,7 +122,7 @@ xcodebuild test -project app/PocketDarkroom.xcodeproj -scheme PocketDarkroom \
 xcodebuild test ... -only-testing:PocketDarkroomTests/PairingTests
 
 ## Modules
-- Core: models, SQLite/GRDB, files, logging. No Core Image, no SwiftUI.
+- Core: models, SQLite, files, logging. No Core Image, no SwiftUI.
 - Ingest: import sources, pairing, verified copy, resume. No rendering.
 - Imaging: CIRAWFilter, LUT fit/apply, color math. No UI.
 - Editor: edit stack, preview/full render. Calls Imaging.
