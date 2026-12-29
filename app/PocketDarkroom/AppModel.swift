@@ -35,6 +35,7 @@ final class AppModel {
 
     @ObservationIgnored private var watcher: CardWatcher?
     @ObservationIgnored private var source: (any PhotoSource)?
+    @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
 
     var isImporting: Bool { if case .importing = step { true } else { false } }
@@ -82,6 +83,18 @@ final class AppModel {
         guard let library, !isImporting else { return }
         do { try await offMain { try library.delete(project) } } catch { self.error = message(error) }
         await reload()
+    }
+
+    // MARK: Edits
+
+    func save(_ edits: Edits, ofRAW raw: Asset) {
+        guard let library else { return }
+        // One after the other, so that the last change wins.
+        saving = Task { [previous = saving] in
+            await previous?.value
+            do { try await offMain { try library.save(edits, ofRAW: raw) } } catch { self.error = message(error) }
+            revision += 1
+        }
     }
 
     // MARK: Import

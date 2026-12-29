@@ -209,7 +209,9 @@ A usable project shell that can import, pair, and display a shoot reliably.
 
 First slice written: projects (create, rename, delete), import from a camera, card reader, or picked folder with review sheet, pairing, duplicate check, checked copying and resume, and the photo grid. Tried by the user on the iPad Pro M1 with a real RX100 VII A card in a reader: works well.
 
-Second slice written: opening a photo, with the RAW matched to its JPEG at preview size, kept after the first time, and hold to compare. Full size, zoom, and edits on top wait for the GPU version of the last match steps. On the iPad Pro M1 a photo took 4.5 s (0.8 s RAW, 3.8 s match). The match now uses all processor cores and skips the scores the app does not show; to be measured on the iPad against the goal of 1.2 s.
+Second slice written: opening a photo, with the RAW matched to its JPEG at preview size, kept after the first time, and hold to compare. Full size, zoom, and edits on top wait for the GPU version of the last match steps. On the iPad Pro M1 a photo took 4.5 s (0.8 s RAW, 3.8 s match). The match now uses all processor cores and skips the scores the app does not show: 1.3 s on the same iPad, about 0.7 s of it for the RAW. That is close enough to the goal of 1.2 s to move on.
+
+First slice of Phase 2 written: exposure, temperature and tint on top of the match, saved per photo, to be tried on the iPad. Only the RAW development changes; the gain map is measured on the unedited photo as in 03 §6. For now it is measured again each time editing starts instead of being stored.
 
 Still missing in Phase 1: choosing the JPEG for an uncertain RAW (05 §4), picking single photos in the review sheet when space is short, selection, archive, storage dashboard, and logging.
 

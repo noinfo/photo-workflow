@@ -43,12 +43,29 @@ public struct Asset: Hashable, Sendable {
 
 public enum Confidence: String, Sendable { case exact, manual, ambiguous, unpaired }
 
+/// What the user changed on top of the match. All zero is the match alone.
+public struct Edits: Hashable, Sendable {
+    /// In stops.
+    public var exposure = 0.0
+    /// From -100 to 100, toward blue or yellow.
+    public var warmth = 0.0
+    /// From -100 to 100, toward green or magenta.
+    public var tint = 0.0
+
+    public init(exposure: Double = 0, warmth: Double = 0, tint: Double = 0) {
+        self.exposure = exposure
+        self.warmth = warmth
+        self.tint = tint
+    }
+}
+
 /// What the user sees as one photo: a RAW, a JPEG, or both.
 public struct Photo: Identifiable, Hashable, Sendable {
     public let id: String
     public let raw: Asset?
     public let jpeg: Asset?
     public let confidence: Confidence
+    public let edits: Edits
 
     public var captureDate: Date? { jpeg?.captureDate ?? raw?.captureDate }
     public var name: String { stem((jpeg ?? raw)?.fileName ?? "") }
@@ -96,6 +113,12 @@ public final class Library: Sendable {
         );
         CREATE INDEX pairs_project ON pairs(projectID)
         """,
+        """
+        CREATE TABLE edits (
+            assetID TEXT PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+            exposure REAL NOT NULL, warmth REAL NOT NULL, tint REAL NOT NULL
+        )
+        """,
     ]
 
     private func migrate() throws {
@@ -132,9 +155,19 @@ public final class Library: Sendable {
 
     /// The developed RAW. Named after both files, so a JPEG that arrives later gives a new one. Raise the number
     /// at the end when the match gets better, or old results stay.
-    public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?) -> URL {
-        folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
-            .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-1.jpg")
+    public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?, edits: Edits = Edits()) -> URL {
+        let edited = edits == Edits() ? "" : "-edit_\(edits.exposure)_\(edits.warmth)_\(edits.tint)"
+        return folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
+            .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-1\(edited).jpg")
+    }
+
+    /// Clears the previews of earlier edits, or they pile up with every change.
+    public func removeEditedPreviews(ofRAW raw: Asset, except kept: URL) throws {
+        let folder = kept.deletingLastPathComponent()
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        where name.hasPrefix(raw.id) && name.contains("-edit_") && name != kept.lastPathComponent {
+            try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 
     // MARK: Projects
@@ -193,20 +226,29 @@ public final class Library: Sendable {
     }
 
     private func photos(where condition: String, _ values: [Any?]) throws -> [Photo] {
-        let offset = 2 + Self.assetColumns.count
+        let offset = 2 + Self.assetColumns.count, edits = offset + Self.assetColumns.count
         return try database.rows("""
-            SELECT pairs.id, pairs.confidence, \(Self.columns("raw")), \(Self.columns("jpeg")) FROM pairs
+            SELECT pairs.id, pairs.confidence, \(Self.columns("raw")), \(Self.columns("jpeg")),
+                edits.exposure, edits.warmth, edits.tint FROM pairs
             LEFT JOIN assets raw ON raw.id = pairs.rawAssetID LEFT JOIN assets jpeg ON jpeg.id = pairs.jpegAssetID
+            LEFT JOIN edits ON edits.assetID = pairs.rawAssetID
             WHERE \(condition)
             ORDER BY COALESCE(jpeg.captureDate, raw.captureDate), COALESCE(jpeg.stem, raw.stem)
             """, values) {
             Photo(id: $0.text(0)!, raw: Self.asset($0, 2), jpeg: Self.asset($0, offset),
-                  confidence: Confidence(rawValue: $0.text(1)!) ?? .unpaired)
+                  confidence: Confidence(rawValue: $0.text(1)!) ?? .unpaired,
+                  // Without an entry these read as zero, which is no edit.
+                  edits: Edits(exposure: $0.double(edits), warmth: $0.double(edits + 1), tint: $0.double(edits + 2)))
         }
     }
 
     public func photos(in projectID: String) throws -> [Photo] {
         try photos(where: "pairs.projectID = ?", [projectID])
+    }
+
+    public func save(_ edits: Edits, ofRAW raw: Asset) throws {
+        try database.run("INSERT OR REPLACE INTO edits (assetID, exposure, warmth, tint) VALUES (?, ?, ?, ?)",
+                         [raw.id, edits.exposure, edits.warmth, edits.tint])
     }
 
     /// Photos without a partner that share this file name, in any project.

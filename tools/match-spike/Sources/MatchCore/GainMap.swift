@@ -18,20 +18,27 @@ public struct GainMap: Sendable {
         width = cube.width
         height = cube.height
         let before = cube.rgba, after = finished.rgba
-        gains = (0..<(cube.width * cube.height)).map { i in
-            (linear(after, i) + Self.floor) / (linear(before, i) + Self.floor)
+        let width = width
+        gains = parallelRows(height, width: width) { row, out in
+            for x in 0..<width {
+                let i = row * width + x
+                out[x] = (linear(after, i) + Self.floor) / (linear(before, i) + Self.floor)
+            }
         }
     }
 
     /// `cube` is the edited photo after the same color cube, at the same size.
     public func apply(to cube: FloatImage) -> FloatImage {
         precondition(cube.width == width && cube.height == height)
-        var rgba = cube.rgba
-        for i in gains.indices {
-            let color = (linear(rgba, i) + Self.floor) * gains[i] - Self.floor
-            for channel in 0..<3 { rgba[i * 4 + channel] = encoded(color[channel]) }
-        }
-        return FloatImage(width: width, height: height, rgba: rgba)
+        let rgba = cube.rgba, width = width, gains = gains
+        return FloatImage(width: width, height: height, rgba: parallelRows(height, width: width * 4) { row, out in
+            for x in 0..<width {
+                let i = row * width + x
+                let color = (linear(rgba, i) + Self.floor) * gains[i] - Self.floor
+                for channel in 0..<3 { out[x * 4 + channel] = encoded(color[channel]) }
+                out[x * 4 + 3] = 1
+            }
+        })
     }
 }
 

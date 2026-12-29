@@ -47,6 +47,7 @@ public final class Database: @unchecked Sendable {
             case let value as String: sqlite3_bind_text(statement, position, value, -1, copy)
             case let value as Int: sqlite3_bind_int64(statement, position, Int64(value))
             case let value as Int64: sqlite3_bind_int64(statement, position, value)
+            case let value as Double: sqlite3_bind_double(statement, position, value)
             case let value as Date: sqlite3_bind_double(statement, position, value.timeIntervalSince1970)
             default: throw DatabaseError(description: "Unsupported value: \(String(describing: value))")
             }
@@ -83,6 +84,7 @@ public final class Database: @unchecked Sendable {
             sqlite3_column_text(statement, Int32(column)).map { String(cString: $0) }
         }
         public func int(_ column: Int) -> Int64 { sqlite3_column_int64(statement, Int32(column)) }
+        public func double(_ column: Int) -> Double { sqlite3_column_double(statement, Int32(column)) }
         public func date(_ column: Int) -> Date? {
             guard sqlite3_column_type(statement, Int32(column)) != SQLITE_NULL else { return nil }
             return Date(timeIntervalSince1970: sqlite3_column_double(statement, Int32(column)))

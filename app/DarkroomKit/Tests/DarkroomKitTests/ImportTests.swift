@@ -341,6 +341,40 @@ struct ImportTests {
         #expect(try await importer.run(review.new, into: library.createProject("Q").id) == .paused(.disconnected))
     }
 
+    @Test func editsStayWithTheirPhoto() async throws {
+        defer { cleanUp() }
+        for name in ["DSC00001.JPG", "DSC00001.ARW"] { card.add("100MSDCF/" + name) }
+        card.add("100MSDCF/DSC00002.ARW", "DSC-RX100M7A", "2026:12:28 11:00:00")
+        let project = try library.createProject("P"), edits = Edits(exposure: -1.35, warmth: 20, tint: -5)
+        try await importAll(into: project)
+        let raw = try #require(library.photos(in: project.id)[0].raw)
+        try library.save(Edits(exposure: 1), ofRAW: raw)
+        try library.save(edits, ofRAW: raw)
+        // Also after a restart, and the other photo stays unedited.
+        #expect(try Library(root: root).photos(in: project.id).map(\.edits) == [edits, Edits()])
+
+        let match = library.preview(ofRAW: raw, matchedTo: nil)
+        let old = library.preview(ofRAW: raw, matchedTo: nil, edits: Edits(exposure: 1))
+        let new = library.preview(ofRAW: raw, matchedTo: nil, edits: edits)
+        try FileManager.default.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for file in [match, old, new] { try Data().write(to: file) }
+        try library.removeEditedPreviews(ofRAW: raw, except: new)
+        #expect([match, old, new].map { FileManager.default.fileExists(atPath: $0.path) } == [true, false, true])
+
+        try library.delete(project)
+        #expect(try library.projects().isEmpty)
+    }
+
+    @Test func updatesALibraryFromTheFirstVersion() throws {
+        defer { cleanUp() }
+        let project = try library.createProject("Old")
+        try library.database.run("DROP TABLE edits")
+        try library.database.run("PRAGMA user_version = 1")
+        let updated = try Library(root: root)
+        #expect(try updated.projects().map(\.name) == ["Old"])
+        #expect(try updated.photos(in: project.id).isEmpty)
+    }
+
     @Test func reopensAndRefusesNewerLibraries() throws {
         defer { cleanUp() }
         let project = try library.createProject("Größe 'quoted'")
