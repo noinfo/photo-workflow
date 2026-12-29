@@ -41,18 +41,23 @@ final class AppModel {
 
     func start() async {
         guard library == nil else { return }
+        // The demo of the UI tests never touches real projects.
+        let folder = ProcessInfo.processInfo.arguments.contains("-demo") ? "Demo" : "PocketDarkroom"
         do {
             library = try await offMain {
                 let support = try FileManager.default.url(
                     for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
                 )
-                return try Library(root: support.appendingPathComponent("PocketDarkroom", isDirectory: true))
+                return try Library(root: support.appendingPathComponent(folder, isDirectory: true))
             }
         } catch {
             self.error = "The photo library could not be opened. \(message(error))"
             return
         }
         await reload()
+        #if targetEnvironment(simulator)
+        await openDemo()
+        #endif
         let watcher = CardWatcher { cards in Task { @MainActor in self.cardsChanged(cards) } }
         self.watcher = watcher
         watcher.start()

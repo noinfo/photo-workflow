@@ -11,7 +11,18 @@
 		B627AE658B01EBF823F43AB7 /* MatchCore in Frameworks */ = {isa = PBXBuildFile; productRef = A69D7C4176B9EA3E5AFE76CE /* MatchCore */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		140CE90EDEC83049925A8991 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C4903478D92347B86B434E13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2906361698AB53F36C691461;
+			remoteInfo = PocketDarkroom;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		232599C387BECAE5C5FE877C /* PocketDarkroomUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PocketDarkroomUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PocketDarkroom.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -34,6 +45,13 @@
 			path = PocketDarkroom;
 			sourceTree = "<group>";
 		};
+		C761D063C955577973BF5FA3 /* PocketDarkroomUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
+			path = PocketDarkroomUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -46,6 +64,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E33D722B04E0B0C392AB869B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -53,6 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */,
+				232599C387BECAE5C5FE877C /* PocketDarkroomUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -62,6 +88,7 @@
 			children = (
 				540148D7037452863E6CCF02 /* Products */,
 				0134CF51D4F8403A51642FFB /* PocketDarkroom */,
+				C761D063C955577973BF5FA3 /* PocketDarkroomUITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -92,6 +119,27 @@
 			productReference = 84DEA3A2942D24D42D1F5B86 /* PocketDarkroom.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A086090B611B07E0C49816F4 /* PocketDarkroomUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B2C902E64941DFFDF6A1DD4B /* Build configuration list for PBXNativeTarget "PocketDarkroomUITests" */;
+			buildPhases = (
+				9AE2C2DB4569D1DB3D00D4F8 /* Sources */,
+				E33D722B04E0B0C392AB869B /* Frameworks */,
+				C0B3EE43D67B3B7ABB614B6F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BA428A5719C9BBCEBF9CB850 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C761D063C955577973BF5FA3 /* PocketDarkroomUITests */,
+			);
+			name = PocketDarkroomUITests;
+			productName = PocketDarkroomUITests;
+			productReference = 232599C387BECAE5C5FE877C /* PocketDarkroomUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -100,6 +148,11 @@
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A086090B611B07E0C49816F4 = {
+						TestTargetID = 2906361698AB53F36C691461;
+					};
+				};
 			};
 			buildConfigurationList = A81A1CADA49A2E6A35F44DB8 /* Build configuration list for PBXProject "PocketDarkroom" */;
 			compatibilityVersion = "Xcode 16.0";
@@ -119,11 +172,19 @@
 			projectRoot = "";
 			targets = (
 				2906361698AB53F36C691461 /* PocketDarkroom */,
+				A086090B611B07E0C49816F4 /* PocketDarkroomUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		C0B3EE43D67B3B7ABB614B6F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F8C6903936196C23F02088DA /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -141,9 +202,41 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9AE2C2DB4569D1DB3D00D4F8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		BA428A5719C9BBCEBF9CB850 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = PocketDarkroom;
+			target = 2906361698AB53F36C691461 /* PocketDarkroom */;
+			targetProxy = 140CE90EDEC83049925A8991 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		10B20BC284C989F37EE0C359 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = Q5FZ5RUWG4;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = pocketdarkroom.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PocketDarkroom;
+			};
+			name = Debug;
+		};
 		3363B926CE3773762F518E21 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -168,6 +261,22 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		536EA6FAEB70CCC6F04ABF3B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = Q5FZ5RUWG4;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = pocketdarkroom.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = PocketDarkroom;
 			};
 			name = Release;
 		};
@@ -330,6 +439,15 @@
 			buildConfigurations = (
 				5B6278AEA05F60557518F529 /* Debug */,
 				8B73CAFEA7BECD817D530C8E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B2C902E64941DFFDF6A1DD4B /* Build configuration list for PBXNativeTarget "PocketDarkroomUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				536EA6FAEB70CCC6F04ABF3B /* Release */,
+				10B20BC284C989F37EE0C359 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
