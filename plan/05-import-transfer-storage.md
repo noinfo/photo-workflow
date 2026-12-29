@@ -321,6 +321,7 @@ The app is in `tools/device-spike`; its README says what to tap for each test.
 - Test 10, exact copies: all 198 files are byte-identical to the card. Comparing them read the card again and took 70 s for 2.8 GB, twice as long as copying.
 - Test 11, unplugged during a copy: the running file fails with `com.apple.ImageCaptureCore` -9934, then the removal is reported. After plugging in again, the finished files were skipped and the rest was fetched.
 - Test 13, in the background: without a background task the copy stops at once and goes on by itself when the app returns. The file that was running took the whole minute, no file was lost, and all sizes were right. These copies were not compared byte by byte. The import needs `BGContinuedProcessingTask` (section on background copying), and should keep the screen on while it runs.
+- For the real import: `requestDownload` writes the file itself, so §3 cannot hash while copying with it. To check first in Phase 1: read through `requestReadData` in pieces, hash them, and write the file ourselves. Otherwise a check against the card means reading it twice.
 - Open: test 12 with the card unplugged in between (only matters for the folder picker fallback), the cable, and the iPhone.
 
 | # | Test | What it decides |
