@@ -9,7 +9,11 @@ import Foundation
 public final class EditablePhoto {
     private let url: URL, filter: CIRAWFilter
     private let width: Int, height: Int
-    private let exposure: Float, temperature: Float, tint: Float
+    private let exposure: Float, tint: Float
+    /// The white balance the camera chose, in kelvin.
+    public let temperature: Float
+    /// How much warmer the light is than the decoder can balance out, in mired.
+    private var warmerLight: Float = 0
     private var match: (fit: MatchFit, gain: CIImage)?
 
     /// `fit` and `finished`, the image from `matchedImage`, are nil for a RAW without a JPEG.
@@ -32,7 +36,15 @@ public final class EditablePhoto {
 
     private var bounds: CGRect { CGRect(x: 0, y: 0, width: width, height: height) }
 
-    private func raw() throws -> CIImage { try resized(developed(filter, url), width: width, height: height) }
+    private func raw() throws -> CIImage {
+        let image = try resized(developed(filter, url), width: width, height: height)
+        guard warmerLight != 0 else { return image }
+        // How red and blue change against green in the glow of a hot body, by Wien's law.
+        return image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: CGFloat(exp(-0.0031 * warmerLight)), y: 0, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: CGFloat(exp(0.0053 * warmerLight)), w: 0),
+        ])
+    }
 
     private func placed(_ raw: CIImage, _ fit: MatchFit, gain: CIImage) throws -> CIImage {
         try matched(applying(fit.lut, to: raw), fit.alignment, gain: gain)
@@ -45,10 +57,12 @@ public final class EditablePhoto {
         warmth: Double = 0, tint: Double = 0, clarity: Double = 0
     ) throws -> CIImage {
         filter.exposure = self.exposure + Float(exposure)
-        // In mired, where equal steps look equally big in any light. 100 is about from daylight to shade.
-        let warmer = 1e6 / min(max(1e6 / temperature - Float(warmth) * 0.6, 20), 500)
-        filter.neutralTemperature = warmth == 0 ? temperature : warmer
-        filter.neutralTint = self.tint + Float(tint)
+        // In mired, where equal steps look equally big in any light. A lamp needs up to 300 to turn neutral, because
+        // cameras leave part of its color. The decoder stops at 2000 kelvin.
+        let light = 1e6 / temperature - Float(warmth) * 3, decoded = min(max(light, 20), 500)
+        filter.neutralTemperature = warmth == 0 ? temperature : 1e6 / decoded
+        warmerLight = warmth == 0 ? 0 : light - decoded
+        filter.neutralTint = self.tint + Float(tint) * 1.5
         var image = try raw()
         if highlights != 0 || shadows != 0 {
             var darker = image
@@ -220,7 +234,7 @@ private let kernels = Result {
             float3 color = photo.sample(photo.transform(dest.coord())).rgb;
             float2 local = surroundings.sample(surroundings.transform(dest.coord())).rg;
             float own = lightness(color), around = clamp(local.x * own + local.y, 0.0, 1.0);
-            float wanted = clamp(own + 0.8 * amount.x * 4 * around * (1 - around) * (own - around), 0.0, 1.0);
+            float wanted = clamp(own + amount.x * (amount.x > 0 ? 1.3 : 1.0) * 4 * around * (1 - around) * (own - around), 0.0, 1.0);
             return float4(color * pow(wanted / max(own, 0.001), 2.2), 1);
         }
 

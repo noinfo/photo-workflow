@@ -77,6 +77,8 @@ actor Matcher {
                 return try photo.image(edits)
             }
             (edits.warmth, edits.tint) = (found.warmth, found.tint)
+            let result = "\(Int(photo.temperature)) K as shot, temperature \(found.warmth), tint \(found.tint)"
+            logger.info("\(raw.fileName, privacy: .public): eyedropper \(result, privacy: .public)")
             return edits
         }
     }
