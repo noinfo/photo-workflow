@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// way of a running import.
 actor Thumbnails {
     static let shared = Thumbnails()
-    private static let size = 480
+    private static let size = 640
 
     func image(_ asset: Asset, in library: Library) -> UIImage? {
         // The tile may have scrolled away while it waited for its turn.

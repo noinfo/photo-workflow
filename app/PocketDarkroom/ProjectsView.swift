@@ -51,6 +51,7 @@ struct ProjectsView: View {
         }
         .safeAreaInset(edge: .bottom) { ImportStatus() }
         .sheet(isPresented: $model.showsImport, onDismiss: { if !model.isImporting { model.closeImport() } }) { ImportSheet() }
+        .sheet(item: $model.sharedFiles) { ShareSheet(files: $0).presentationDetents([.medium, .large]) }
         .alert("Rename project", isPresented: isSet($renaming), presenting: renaming) { project in
             TextField("Name", text: $newName)
             Button("Rename") { Task { await model.rename(project, to: newName) } }

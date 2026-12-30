@@ -29,6 +29,8 @@ struct PhotoPager: View {
         .navigationTitle(photo?.name.uppercased() ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            Button("Share", systemImage: "square.and.arrow.up") { if let photo { model.share([photo]) } }
+                .disabled(photo == nil || edits != nil || model.preparing != nil)
             Button(edits == nil ? "Edit" : "Done") { edits = edits == nil ? photo?.edits : nil }
                 .disabled(photo?.raw == nil)
             Toggle("Show camera JPEG", systemImage: "camera", isOn: $showsCamera)
