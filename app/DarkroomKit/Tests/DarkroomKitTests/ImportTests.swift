@@ -434,7 +434,7 @@ struct ImportTests {
         try library.database.run("INSERT INTO edits (assetID, exposure, warmth, tint) VALUES (?, 0.5, 10, -3)", [raw.id])
         try library.database.run("PRAGMA user_version = 3")
         // Temperature and tint had shorter sliders then, so the same look has smaller numbers now.
-        #expect(try Library(root: root).photos(in: project.id).map(\.edits) == [Edits(exposure: 0.5, warmth: 2, tint: -2)])
+        #expect(try Library(root: root).photos(in: project.id).map(\.edits) == [Edits(exposure: 0.5, warmth: 1.2, tint: -2)])
     }
 
     @Test func reopensAndRefusesNewerLibraries() throws {

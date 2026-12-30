@@ -81,7 +81,7 @@ private struct ProjectCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            PhotoImage(asset: cover?.jpeg ?? cover?.raw)
+            PhotoImage(photo: cover)
                 .aspectRatio(4 / 3, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: 12))
             Text(project.name).font(.headline).lineLimit(1)

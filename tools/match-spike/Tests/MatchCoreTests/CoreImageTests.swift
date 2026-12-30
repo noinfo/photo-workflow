@@ -70,7 +70,7 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(try distance(unedited, average(finished)) < 0.01)
     let darker = try average(photo.image(exposure: -1))
     #expect(darker.max() < unedited.min())
-    let warmer = try average(photo.image(warmth: 60))
+    let warmer = try average(photo.image(warmth: 36))
     #expect(warmer.x / warmer.z > 1.05 * unedited.x / unedited.z)
     let magenta = try average(photo.image(tint: 60))
     #expect((magenta.x + magenta.z) / magenta.y > 1.03 * (unedited.x + unedited.z) / unedited.y)
@@ -100,9 +100,9 @@ func ciImage(_ image: PixelImage) -> CIImage {
         return a.max() - a.min() < b.max() - b.min()
     })
     let balanced = try photo.whiteBalance(
-        at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 15, tint: -20, context: context
+        at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 9, tint: -20, context: context
     ) { try photo.image(contrast: 20, warmth: $0, tint: $1) }
-    let shifted = try cast(photo.image(contrast: 20, warmth: 15, tint: -20), gray)
+    let shifted = try cast(photo.image(contrast: 20, warmth: 9, tint: -20), gray)
     #expect(try cast(photo.image(contrast: 20, warmth: balanced.warmth, tint: balanced.tint), gray) < shifted / 3)
     // Going back is exact, because nothing builds on the earlier edits.
     #expect(try distance(average(photo.image()), unedited) < 0.002)

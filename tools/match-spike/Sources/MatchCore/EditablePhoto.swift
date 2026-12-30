@@ -57,9 +57,9 @@ public final class EditablePhoto {
         warmth: Double = 0, tint: Double = 0, clarity: Double = 0
     ) throws -> CIImage {
         filter.exposure = self.exposure + Float(exposure)
-        // In mired, where equal steps look equally big in any light. A lamp needs up to 300 to turn neutral, because
-        // cameras leave part of its color. The decoder stops at 2000 kelvin.
-        let light = 1e6 / temperature - Float(warmth) * 3, decoded = min(max(light, 20), 500)
+        // In mired, where equal steps look equally big in any light. A lamp can need more than 300 to turn neutral if the
+        // camera was set to daylight. The decoder stops at 2000 kelvin.
+        let light = 1e6 / temperature - Float(warmth) * 5, decoded = min(max(light, 20), 500)
         filter.neutralTemperature = warmth == 0 ? temperature : 1e6 / decoded
         warmerLight = warmth == 0 ? 0 : light - decoded
         filter.neutralTint = self.tint + Float(tint) * 1.5

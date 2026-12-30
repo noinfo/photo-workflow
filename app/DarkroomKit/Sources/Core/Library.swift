@@ -148,6 +148,8 @@ public final class Library: Sendable {
         UPDATE edits SET warmth = warmth * 0.2, tint = tint / 1.5,
             clarity = clarity * CASE WHEN clarity > 0 THEN 0.8 / 1.3 ELSE 0.8 END
         """,
+        // And temperature once more, from 300 to 500 mired.
+        "UPDATE edits SET warmth = warmth * 0.6",
     ]
 
     private func migrate() throws {
@@ -185,7 +187,7 @@ public final class Library: Sendable {
     /// The developed RAW. Named after both files, so a JPEG that arrives later gives a new one. Raise the number
     /// at the end when the match gets better, or the one after "v" when a slider works differently, or old results stay.
     public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?, edits: Edits = Edits()) -> URL {
-        let edited = edits == Edits() ? "" : "-edit_v3" + edits.values.map { "_\($0)" }.joined()
+        let edited = edits == Edits() ? "" : "-edit_v4" + edits.values.map { "_\($0)" }.joined()
         return folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
             .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-2\(edited).jpg")
     }

@@ -19,6 +19,12 @@ actor Thumbnails {
         return UIImage(cgImage: image)
     }
 
+    /// A small version of an edited photo, nil if it is not developed yet.
+    func edited(_ preview: URL) -> UIImage? {
+        guard !Task.isCancelled, FileManager.default.fileExists(atPath: preview.path) else { return nil }
+        return Self.make(preview, kind: .jpeg).map { UIImage(cgImage: $0) }
+    }
+
     private static func make(_ url: URL, kind: FileKind) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
         else { return nil }

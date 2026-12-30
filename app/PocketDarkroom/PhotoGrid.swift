@@ -100,7 +100,7 @@ private struct PhotoTile: View {
     }
 
     var body: some View {
-        PhotoImage(asset: photo.jpeg ?? photo.raw)
+        PhotoImage(photo: photo)
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 2) {
                     if photo.confidence == .ambiguous { Image(systemName: "exclamationmark.triangle.fill") }
@@ -129,10 +129,10 @@ private struct PhotoTile: View {
     }
 }
 
-/// A preview that fills its space.
+/// A preview that fills its space, with the edits if there are any.
 struct PhotoImage: View {
     @Environment(AppModel.self) private var model
-    let asset: Asset?
+    let photo: Photo?
     @State private var image: UIImage?
 
     var body: some View {
@@ -140,9 +140,24 @@ struct PhotoImage: View {
             .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
             .clipped()
             .contentShape(.rect)
-            .task(id: asset?.id) {
-                guard let asset, let library = model.library else { return }
-                image = await Thumbnails.shared.image(asset, in: library)
-            }
+            .task(id: photo) { await load() }
+    }
+
+    private func load() async {
+        guard let photo, let asset = photo.jpeg ?? photo.raw, let library = model.library else { return }
+        guard let raw = photo.raw, photo.edits != Edits() else {
+            let original = await Thumbnails.shared.image(asset, in: library)
+            if !Task.isCancelled { image = original }
+            return
+        }
+        let preview = library.preview(ofRAW: raw, matchedTo: photo.jpeg, edits: photo.edits)
+        var edited = await Thumbnails.shared.edited(preview)
+        if edited == nil {
+            // Usually it was developed while the photo was open. If not, the last image stays until it is.
+            if image == nil { image = await Thumbnails.shared.image(asset, in: library) }
+            _ = try? await Matcher.shared.develop(raw, matchedTo: photo.jpeg, edits: photo.edits, in: library)
+            edited = await Thumbnails.shared.edited(preview)
+        }
+        if let edited, !Task.isCancelled { image = edited }
     }
 }
