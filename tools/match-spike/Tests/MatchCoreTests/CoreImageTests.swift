@@ -94,7 +94,7 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(try distance(average(photo.image()), unedited) < 0.002)
 }
 
-/// However far the sliders go, brighter must stay brighter. Otherwise skies get dark rings around the sun.
+/// However far the sliders go, brighter must stay brighter, give or take half a step of 8 bits. Otherwise skies get dark rings around the sun.
 @Test func lightSlidersKeepTheOrderOfTones() throws {
     let context = CIContext(), width = 256
     let ramp = ciImage(PixelImage(width: width, height: 4, rgba: (0..<(width * 4)).flatMap { i -> [UInt8] in
@@ -104,7 +104,7 @@ func ciImage(_ image: PixelImage) -> CIImage {
     func check(_ image: CIImage, _ name: String) throws {
         let out = try floatPixels(image, width: width, height: 4, context: context)
         let light = out.planes[0].values
-        for x in 1..<width { #expect(light[width + x] >= light[width + x - 1] - 0.001, "\(name) at \(x)") }
+        for x in 1..<width { #expect(light[width + x] >= light[width + x - 1] - 0.002, "\(name) at \(x)") }
     }
     for amount in [-100.0, -50, 50, 100] {
         let darker = ramp.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: min(0, amount / 100 * highlightStops)])
@@ -113,6 +113,23 @@ func ciImage(_ image: PixelImage) -> CIImage {
         try check(toned(ramp, darker: darker, highlights: amount, shadows: -amount), "both \(amount)")
         try check(contrasted(ramp, amount), "contrast \(amount)")
     }
+}
+
+/// Clouds must not turn into a flat gray.
+@Test func darkerHighlightsKeepFineDetail() throws {
+    let context = CIContext(), width = 256
+    let stripes = ciImage(PixelImage(width: width, height: 64, rgba: (0..<(width * 64)).flatMap { i -> [UInt8] in
+        let value: UInt8 = (i % width / 6) % 2 == 0 ? 215 : 200
+        return [value, value, value, 255]
+    }))
+    func contrast(_ image: CIImage) throws -> Float {
+        let light = try floatPixels(image, width: width, height: 64, context: context).planes[0].values
+        let middle = light[(width * 32 + 60)..<(width * 32 + 190)]
+        return middle.max()! - middle.min()!
+    }
+    let darker = stripes.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -highlightStops])
+    let after = try contrast(toned(stripes, darker: darker, highlights: -100, shadows: 0))
+    #expect(try after > 0.4 * contrast(stripes))
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {

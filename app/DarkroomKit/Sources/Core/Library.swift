@@ -175,9 +175,9 @@ public final class Library: Sendable {
     }
 
     /// The developed RAW. Named after both files, so a JPEG that arrives later gives a new one. Raise the number
-    /// at the end when the match gets better, or old results stay.
+    /// at the end when the match gets better, or the one after "v" when a slider works differently, or old results stay.
     public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?, edits: Edits = Edits()) -> URL {
-        let edited = edits == Edits() ? "" : "-edit" + edits.values.map { "_\($0)" }.joined()
+        let edited = edits == Edits() ? "" : "-edit_v2" + edits.values.map { "_\($0)" }.joined()
         return folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
             .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-2\(edited).jpg")
     }

@@ -64,20 +64,38 @@ public final class EditablePhoto {
     }
 }
 
-/// How much darker -100 makes the brightest areas. With 2 stops, light gray would end up brighter than white.
-let highlightStops = 1.5
+/// How much darker -100 makes the brightest areas.
+let highlightStops = 2.0
 
-/// Highlights and shadows, blended in by how bright a pixel is, so that middle tones hardly move.
+/// Highlights and shadows, blended in by how bright the surroundings of a pixel are. So fine detail keeps its
+/// contrast, and middle tones hardly move.
 /// `darker` is the same photo with the exposure for these highlights, used only when they are negative.
 func toned(_ image: CIImage, darker: CIImage, highlights: Double, shadows: Double) throws -> CIImage {
     let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
     let amounts = CIVector(x: highlights / 100, y: shadows / 100)
     guard let input = image.matchedFromWorkingSpace(to: linear), let darker = darker.matchedFromWorkingSpace(to: linear),
           let output = try kernel("toned").apply(
-              extent: image.extent, roiCallback: { $1 }, arguments: [input, darker, amounts]
+              extent: image.extent, roiCallback: { $1 }, arguments: [input, darker, surroundings(input), amounts]
           )?.matchedToWorkingSpace(from: linear)
     else { throw CocoaError(.featureUnsupported) }
     return output
+}
+
+/// For each place the factor and offset that turn a pixel's brightness into that of its surroundings. A guided
+/// filter: it smooths texture but stops at strong edges, where a plain blur would leave halos.
+private func surroundings(_ linear: CIImage) throws -> CIImage {
+    let size = linear.extent.size, scale = min(1, 256 / max(size.width, size.height))
+    func measured(_ name: String, _ image: CIImage, _ extent: CGRect) throws -> CIImage {
+        guard let output = try kernel(name).apply(extent: extent, roiCallback: { $1 }, arguments: [image]) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        return output
+    }
+    let small = CGRect(x: 0, y: 0, width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    let brightness = try measured("brightness", linear, linear.extent).clampedToExtent()
+        .transformed(by: .init(scaleX: scale, y: scale)).applyingGaussianBlur(sigma: 5).cropped(to: small)
+    return try measured("smoothing", brightness, small).clampedToExtent()
+        .applyingGaussianBlur(sigma: 5).transformed(by: .init(scaleX: 1 / scale, y: 1 / scale))
 }
 
 /// An S-curve that keeps black, middle gray and white where they are.
@@ -112,6 +130,10 @@ private let kernels = Result {
         #include <CoreImage/CoreImage.h>
         using namespace metal;
 
+        static float lightness(float3 color) {
+            return pow(clamp(max(color.r, max(color.g, color.b)), 0.0, 1.0), 1 / 2.2);
+        }
+
         [[stitchable]] float4 matched(
             coreimage::sampler photo, coreimage::sampler gain, float2 size, float2 shift, float3 stretch,
             coreimage::destination dest
@@ -127,17 +149,32 @@ private let kernels = Result {
         }
 
         [[stitchable]] float4 toned(
-            coreimage::sampler photo, coreimage::sampler darker, float2 amounts, coreimage::destination dest
+            coreimage::sampler photo, coreimage::sampler darker, coreimage::sampler surroundings, float2 amounts,
+            coreimage::destination dest
         ) {
             float3 color = photo.sample(photo.transform(dest.coord())).rgb;
-            float brightness = pow(clamp(max(color.r, max(color.g, color.b)), 0.0, 1.0), 1 / 2.2);
-            float bright = smoothstep(0.3, 1.0, brightness), dark = 1 - smoothstep(0.0, 0.7, brightness);
+            float2 local = surroundings.sample(surroundings.transform(dest.coord())).rg;
+            float around = clamp(local.x * lightness(color) + local.y, 0.0, 1.0);
             if (amounts.x < 0) {
-                color = mix(color, darker.sample(darker.transform(dest.coord())).rgb, bright);
+                // The most that can be blended in without light gray ending up brighter than white.
+                float darkest = exp2(\(highlightStops) * amounts.x), linear = pow(around, 2.2);
+                float curve = pow(1 + (1 / (darkest * darkest * darkest) - 1) * linear * linear * linear, -1 / 3.0);
+                color = mix(color, darker.sample(darker.transform(dest.coord())).rgb, (1 - curve) / (1 - darkest));
             } else {
-                color *= exp2(0.75 * amounts.x * bright);
+                color *= exp2(0.75 * amounts.x * smoothstep(0.3, 1.0, around));
             }
-            return float4(color * exp2(1.5 * amounts.y * dark), 1);
+            return float4(color * exp2(2.25 * amounts.y * (1 - smoothstep(0.0, 0.8, around))), 1);
+        }
+
+        [[stitchable]] float4 brightness(coreimage::sampler photo, coreimage::destination dest) {
+            float value = lightness(photo.sample(photo.transform(dest.coord())).rgb);
+            return float4(value, value * value, 0, 1);
+        }
+
+        [[stitchable]] float4 smoothing(coreimage::sampler blurred, coreimage::destination dest) {
+            float2 mean = blurred.sample(blurred.transform(dest.coord())).rg;
+            float spread = max(mean.y - mean.x * mean.x, 0.0), keep = spread / (spread + 0.003);
+            return float4(keep, mean.x * (1 - keep), 0, 1);
         }
 
         [[stitchable]] float4 contrasted(coreimage::sampler photo, float2 amount, coreimage::destination dest) {
