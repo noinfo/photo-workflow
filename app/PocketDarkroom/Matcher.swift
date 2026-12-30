@@ -66,6 +66,21 @@ actor Matcher {
         }
     }
 
+    /// The edits with the white balance that makes this spot gray. `spot` goes from 0 to 1, from the top left.
+    func neutralize(_ spot: CGPoint, _ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> Edits {
+        try autoreleasepool {
+            let photo = try editable(raw, matchedTo: jpeg, in: library)
+            var edits = edits
+            let found = try photo.whiteBalance(at: spot, warmth: edits.warmth, tint: edits.tint, context: editContext) {
+                edits.warmth = $0
+                edits.tint = $1
+                return try photo.image(edits)
+            }
+            (edits.warmth, edits.tint) = (found.warmth, found.tint)
+            return edits
+        }
+    }
+
     private func editable(_ raw: Asset, matchedTo jpeg: Asset?, in library: Library) throws -> EditablePhoto {
         if let editing, editing.raw == raw, editing.jpeg == jpeg { return editing.photo }
         editing = nil
@@ -127,7 +142,7 @@ private extension EditablePhoto {
     func image(_ edits: Edits) throws -> CIImage {
         try image(
             exposure: edits.exposure, contrast: edits.contrast, highlights: edits.highlights, shadows: edits.shadows,
-            warmth: edits.warmth, tint: edits.tint
+            warmth: edits.warmth, tint: edits.tint, clarity: edits.clarity
         )
     }
 }

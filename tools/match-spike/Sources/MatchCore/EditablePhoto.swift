@@ -39,10 +39,10 @@ public final class EditablePhoto {
     }
 
     /// `exposure` is in stops. All others go from -100 to 100, `warmth` toward yellow and `tint` toward magenta.
-    /// Highlights and shadows go under the match like the exposure, contrast on top of it.
+    /// Highlights and shadows go under the match like the exposure, contrast and clarity on top of it.
     public func image(
         exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0,
-        warmth: Double = 0, tint: Double = 0
+        warmth: Double = 0, tint: Double = 0, clarity: Double = 0
     ) throws -> CIImage {
         filter.exposure = self.exposure + Float(exposure)
         // In mired, where equal steps look equally big in any light. 100 is about from daylight to shade.
@@ -60,7 +60,31 @@ public final class EditablePhoto {
             image = try toned(image, darker: darker, highlights: highlights, shadows: shadows)
         }
         if let match { image = try placed(image, match.fit, gain: match.gain) }
-        return try contrast == 0 ? image : contrasted(image, contrast)
+        if contrast != 0 { image = try contrasted(image, contrast) }
+        return try clarity == 0 ? image : clarified(image, clarity)
+    }
+
+    /// The warmth and tint that make a spot gray. `spot` goes from 0 to 1, from the top left. `image` is this photo
+    /// with a warmth and tint and all other edits.
+    public func whiteBalance(
+        at spot: CGPoint, warmth: Double, tint: Double, context: CIContext,
+        image: (_ warmth: Double, _ tint: Double) throws -> CIImage
+    ) throws -> (warmth: Double, tint: Double) {
+        // Large enough to average out noise, small enough to aim at a shirt button.
+        let side = max(5, max(width, height) / 100)
+        let area = CGRect(
+            x: Int(spot.x * CGFloat(width)) - side / 2, y: Int((1 - spot.y) * CGFloat(height)) - side / 2,
+            width: side, height: side
+        ).intersection(bounds)
+        guard !area.isEmpty else { return (warmth, tint) }
+        let found = try neutralBalance(from: SIMD2(warmth, tint)) {
+            let pixels = try floatPixels(
+                image($0.x, $0.y).cropped(to: area), width: Int(area.width), height: Int(area.height), context: context
+            )
+            func mean(_ plane: Plane) -> Double { Double(plane.values.reduce(0, +)) / Double(plane.values.count) }
+            return SIMD2(mean(pixels.planes[1]), mean(pixels.planes[2]))
+        }
+        return (found.x, found.y)
     }
 }
 
@@ -75,18 +99,19 @@ func toned(_ image: CIImage, darker: CIImage, highlights: Double, shadows: Doubl
     let amounts = CIVector(x: highlights / 100, y: shadows / 100)
     guard let input = image.matchedFromWorkingSpace(to: linear), let darker = darker.matchedFromWorkingSpace(to: linear),
           let output = try kernel("toned").apply(
-              extent: image.extent, roiCallback: { $1 }, arguments: [input, darker, surroundings(input), amounts]
+              extent: image.extent, roiCallback: { $1 }, arguments: [input, darker, surroundings(input, edge: 0.003), amounts]
           )?.matchedToWorkingSpace(from: linear)
     else { throw CocoaError(.featureUnsupported) }
     return output
 }
 
 /// For each place the factor and offset that turn a pixel's brightness into that of its surroundings. A guided
-/// filter: it smooths texture but stops at strong edges, where a plain blur would leave halos.
-private func surroundings(_ linear: CIImage) throws -> CIImage {
+/// filter: it smooths texture but stops at strong edges, where a plain blur would leave halos. `edge` is the variance
+/// in brightness from which something counts as one.
+private func surroundings(_ linear: CIImage, edge: Double) throws -> CIImage {
     let size = linear.extent.size, scale = min(1, 256 / max(size.width, size.height))
-    func measured(_ name: String, _ image: CIImage, _ extent: CGRect) throws -> CIImage {
-        guard let output = try kernel(name).apply(extent: extent, roiCallback: { $1 }, arguments: [image]) else {
+    func measured(_ name: String, _ image: CIImage, _ extent: CGRect, _ more: [Any] = []) throws -> CIImage {
+        guard let output = try kernel(name).apply(extent: extent, roiCallback: { $1 }, arguments: [image] + more) else {
             throw CocoaError(.featureUnsupported)
         }
         return output
@@ -94,7 +119,7 @@ private func surroundings(_ linear: CIImage) throws -> CIImage {
     let small = CGRect(x: 0, y: 0, width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
     let brightness = try measured("brightness", linear, linear.extent).clampedToExtent()
         .transformed(by: .init(scaleX: scale, y: scale)).applyingGaussianBlur(sigma: 5).cropped(to: small)
-    return try measured("smoothing", brightness, small).clampedToExtent()
+    return try measured("smoothing", brightness, small, [CIVector(x: edge, y: 0)]).clampedToExtent()
         .applyingGaussianBlur(sigma: 5).transformed(by: .init(scaleX: 1 / scale, y: 1 / scale))
 }
 
@@ -104,6 +129,18 @@ func contrasted(_ image: CIImage, _ contrast: Double) throws -> CIImage {
           let output = try kernel("contrasted").apply(
               extent: image.extent, roiCallback: { $1 }, arguments: [input, CIVector(x: contrast / 100, y: 0)]
           )?.matchedToWorkingSpace(from: matchSpace)
+    else { throw CocoaError(.featureUnsupported) }
+    return output
+}
+
+/// Makes the difference between a pixel and its surroundings bigger or smaller, most of all in middle tones.
+func clarified(_ image: CIImage, _ clarity: Double) throws -> CIImage {
+    let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
+    guard let input = image.matchedFromWorkingSpace(to: linear),
+          let output = try kernel("clarified").apply(
+              extent: image.extent, roiCallback: { $1 },
+              arguments: [input, surroundings(input, edge: 0.005), CIVector(x: clarity / 100, y: 0)]
+          )?.matchedToWorkingSpace(from: linear)
     else { throw CocoaError(.featureUnsupported) }
     return output
 }
@@ -171,10 +208,20 @@ private let kernels = Result {
             return float4(value, value * value, 0, 1);
         }
 
-        [[stitchable]] float4 smoothing(coreimage::sampler blurred, coreimage::destination dest) {
+        [[stitchable]] float4 smoothing(coreimage::sampler blurred, float2 edge, coreimage::destination dest) {
             float2 mean = blurred.sample(blurred.transform(dest.coord())).rg;
-            float spread = max(mean.y - mean.x * mean.x, 0.0), keep = spread / (spread + 0.003);
+            float spread = max(mean.y - mean.x * mean.x, 0.0), keep = spread / (spread + edge.x);
             return float4(keep, mean.x * (1 - keep), 0, 1);
+        }
+
+        [[stitchable]] float4 clarified(
+            coreimage::sampler photo, coreimage::sampler surroundings, float2 amount, coreimage::destination dest
+        ) {
+            float3 color = photo.sample(photo.transform(dest.coord())).rgb;
+            float2 local = surroundings.sample(surroundings.transform(dest.coord())).rg;
+            float own = lightness(color), around = clamp(local.x * own + local.y, 0.0, 1.0);
+            float wanted = clamp(own + 0.8 * amount.x * 4 * around * (1 - around) * (own - around), 0.0, 1.0);
+            return float4(color * pow(wanted / max(own, 0.001), 2.2), 1);
         }
 
         [[stitchable]] float4 contrasted(coreimage::sampler photo, float2 amount, coreimage::destination dest) {

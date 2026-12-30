@@ -51,14 +51,15 @@ public struct Edits: Hashable, Sendable {
     public var warmth = 0.0
     /// From -100 to 100, toward green or magenta.
     public var tint = 0.0
-    /// These three also go from -100 to 100, toward darker (or flatter) and toward brighter (or stronger).
+    /// These also go from -100 to 100, toward darker (or flatter) and toward brighter (or stronger).
     public var contrast = 0.0
     public var highlights = 0.0
     public var shadows = 0.0
+    public var clarity = 0.0
 
     public init(
         exposure: Double = 0, warmth: Double = 0, tint: Double = 0,
-        contrast: Double = 0, highlights: Double = 0, shadows: Double = 0
+        contrast: Double = 0, highlights: Double = 0, shadows: Double = 0, clarity: Double = 0
     ) {
         self.exposure = exposure
         self.warmth = warmth
@@ -66,10 +67,11 @@ public struct Edits: Hashable, Sendable {
         self.contrast = contrast
         self.highlights = highlights
         self.shadows = shadows
+        self.clarity = clarity
     }
 
     /// In the order of the database columns.
-    var values: [Double] { [exposure, warmth, tint, contrast, highlights, shadows] }
+    var values: [Double] { [exposure, warmth, tint, contrast, highlights, shadows, clarity] }
 }
 
 /// What the user sees as one photo: a RAW, a JPEG, or both.
@@ -140,6 +142,7 @@ public final class Library: Sendable {
         ALTER TABLE edits ADD COLUMN highlights REAL NOT NULL DEFAULT 0;
         ALTER TABLE edits ADD COLUMN shadows REAL NOT NULL DEFAULT 0
         """,
+        "ALTER TABLE edits ADD COLUMN clarity REAL NOT NULL DEFAULT 0",
     ]
 
     private func migrate() throws {
@@ -264,7 +267,7 @@ public final class Library: Sendable {
         let offset = 2 + Self.assetColumns.count, edits = offset + Self.assetColumns.count
         return try database.rows("""
             SELECT pairs.id, pairs.confidence, \(Self.columns("raw")), \(Self.columns("jpeg")),
-                edits.exposure, edits.warmth, edits.tint, edits.contrast, edits.highlights, edits.shadows,
+                edits.exposure, edits.warmth, edits.tint, edits.contrast, edits.highlights, edits.shadows, edits.clarity,
                 COALESCE(jpeg.aspect, raw.aspect, 0) FROM pairs
             LEFT JOIN assets raw ON raw.id = pairs.rawAssetID LEFT JOIN assets jpeg ON jpeg.id = pairs.jpegAssetID
             LEFT JOIN edits ON edits.assetID = pairs.rawAssetID
@@ -276,9 +279,10 @@ public final class Library: Sendable {
                   // Without an entry these read as zero, which is no edit.
                   edits: Edits(
                       exposure: $0.double(edits), warmth: $0.double(edits + 1), tint: $0.double(edits + 2),
-                      contrast: $0.double(edits + 3), highlights: $0.double(edits + 4), shadows: $0.double(edits + 5)
+                      contrast: $0.double(edits + 3), highlights: $0.double(edits + 4), shadows: $0.double(edits + 5),
+                      clarity: $0.double(edits + 6)
                   ),
-                  aspect: $0.double(edits + 6) > 0 ? $0.double(edits + 6) : nil)
+                  aspect: $0.double(edits + 7) > 0 ? $0.double(edits + 7) : nil)
         }
     }
 
@@ -288,8 +292,8 @@ public final class Library: Sendable {
 
     public func save(_ edits: Edits, ofRAW raw: Asset) throws {
         try database.run("""
-            INSERT OR REPLACE INTO edits (assetID, exposure, warmth, tint, contrast, highlights, shadows)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO edits (assetID, exposure, warmth, tint, contrast, highlights, shadows, clarity)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, [raw.id] + edits.values)
     }
 

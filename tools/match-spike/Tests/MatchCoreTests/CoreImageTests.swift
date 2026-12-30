@@ -90,6 +90,20 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(lifted.dark > 0.02 && lifted.dark > lifted.bright)
     let stronger = try change(photo.image(contrast: 100)), flatter = try change(photo.image(contrast: -100))
     #expect(stronger.bright - stronger.dark > 0.02 && flatter.bright - flatter.dark < -0.02)
+    // The eyedropper, on the place that is closest to gray anyway, after both sliders were moved.
+    func cast(_ image: CIImage, _ i: Int) throws -> Float {
+        let color = try pixels(image, width: 48, height: 32, context: context).color(i % 48, i / 48)
+        return color.max() - color.min()
+    }
+    let gray = try #require((0..<(48 * 32)).min { a, b in
+        let (a, b) = (before.color(a % 48, a / 48), before.color(b % 48, b / 48))
+        return a.max() - a.min() < b.max() - b.min()
+    })
+    let balanced = try photo.whiteBalance(
+        at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 40, tint: -30, context: context
+    ) { try photo.image(contrast: 20, warmth: $0, tint: $1) }
+    let shifted = try cast(photo.image(contrast: 20, warmth: 40, tint: -30), gray)
+    #expect(try cast(photo.image(contrast: 20, warmth: balanced.warmth, tint: balanced.tint), gray) < shifted / 3)
     // Going back is exact, because nothing builds on the earlier edits.
     #expect(try distance(average(photo.image()), unedited) < 0.002)
 }
@@ -112,11 +126,12 @@ func ciImage(_ image: PixelImage) -> CIImage {
         try check(toned(ramp, darker: ramp, highlights: 0, shadows: amount), "shadows \(amount)")
         try check(toned(ramp, darker: darker, highlights: amount, shadows: -amount), "both \(amount)")
         try check(contrasted(ramp, amount), "contrast \(amount)")
+        try check(clarified(ramp, amount), "clarity \(amount)")
     }
 }
 
 /// Clouds must not turn into a flat gray.
-@Test func darkerHighlightsKeepFineDetail() throws {
+@Test func fineDetailFollowsTheSliders() throws {
     let context = CIContext(), width = 256
     let stripes = ciImage(PixelImage(width: width, height: 64, rgba: (0..<(width * 64)).flatMap { i -> [UInt8] in
         let value: UInt8 = (i % width / 6) % 2 == 0 ? 215 : 200
@@ -130,6 +145,9 @@ func ciImage(_ image: PixelImage) -> CIImage {
     let darker = stripes.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -highlightStops])
     let after = try contrast(toned(stripes, darker: darker, highlights: -100, shadows: 0))
     #expect(try after > 0.4 * contrast(stripes))
+    // The same stripes show what clarity does.
+    #expect(try contrast(clarified(stripes, 100)) > 1.15 * contrast(stripes))
+    #expect(try contrast(clarified(stripes, -100)) < 0.85 * contrast(stripes))
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {

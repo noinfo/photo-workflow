@@ -227,7 +227,7 @@ Priority: **P0** = MVP, **P1** = v1.1, **P2** = later.
 | EDT-07 | Non-destructive edit stack | P0 | Every change autosaves within 1 s; undo/redo 50 steps. |
 | EDT-08 | Copy/paste/sync adjustments | P1 | Works across selection; excludes per-image LUT. |
 | EDT-09 | HSL/color mixer | P1 | 8 channels; hue/sat/lum. |
-| EDT-10 | Clarity/texture | P1 | Local contrast; no halos at default. |
+| EDT-10 | Clarity | P0 | Local contrast; no halos at default. Texture stays P1. |
 | EDT-11 | Sharpening/noise reduction | P1 | Output sharpening separate from capture sharpening. |
 | EDT-12 | Lens correction/vignetting/CA | P1 | Auto where available; manual fallback. |
 | EDT-13 | Histogram/clipping warnings | P0 | RGB + luma; toggle. |

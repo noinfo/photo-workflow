@@ -402,7 +402,7 @@ Every import copies originals into `Projects/<projectID>/Originals/`. The app tr
 3. Match LUT (per-image), then the gain map (detail and local color) * matchStrength
 4. Tone: whites, blacks, contrast
 5. Color: saturation, vibrance, HSL (later)
-6. Local contrast/clarity (later)
+6. Clarity (local contrast)
 7. Crop + rotation + straighten + flip
 8. CA / vignette (where available)
 9. Output sharpening + noise reduction (export only)

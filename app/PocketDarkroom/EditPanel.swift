@@ -6,25 +6,25 @@ struct EditPanel: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @Binding var edits: Edits
+    /// While the user looks for a white or gray spot in the photo.
+    @Binding var isPicking: Bool
     /// Called when a slider is let go, not while it moves.
     let save: (Edits) -> Void
 
     var body: some View {
         VStack(spacing: 8) {
-            // Two columns where there is room, so that the photo stays large.
-            let columns = width == .regular || height == .compact
-            let layout = columns ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(spacing: 8))
-            layout {
-                VStack(spacing: 8) {
-                    row("Exposure", $edits.exposure, 3, step: 0.05, .number.precision(.fractionLength(2)))
-                    row("Highlights", $edits.highlights)
-                    row("Shadows", $edits.shadows)
+            // Two columns where there is room, otherwise a list to scroll, so that the photo stays large.
+            if width == .regular || height == .compact {
+                HStack(spacing: 40) {
+                    light
+                    color
                 }
-                VStack(spacing: 8) {
-                    row("Contrast", $edits.contrast)
-                    row("Temperature", $edits.warmth)
-                    row("Tint", $edits.tint)
+            } else {
+                ScrollView {
+                    light
+                    color
                 }
+                .frame(height: 230)
             }
             Button("Reset") {
                 edits = Edits()
@@ -36,6 +36,26 @@ struct EditPanel: View {
         .padding()
         .frame(maxWidth: .infinity)
         .background(.regularMaterial)
+    }
+
+    private var light: some View {
+        VStack(spacing: 8) {
+            row("Exposure", $edits.exposure, 3, step: 0.05, .number.precision(.fractionLength(2)))
+            row("Highlights", $edits.highlights)
+            row("Shadows", $edits.shadows)
+            row("Contrast", $edits.contrast)
+        }
+    }
+
+    private var color: some View {
+        VStack(spacing: 8) {
+            Toggle("Pick a white or gray spot", systemImage: "eyedropper", isOn: $isPicking)
+                .toggleStyle(.button)
+                .frame(height: 44)
+            row("Temperature", $edits.warmth)
+            row("Tint", $edits.tint)
+            row("Clarity", $edits.clarity)
+        }
     }
 
     private func row(
