@@ -122,6 +122,8 @@ func toned(_ image: CIImage, darker: CIImage, highlights: Double, shadows: Doubl
 /// For each place the factor and offset that turn a pixel's brightness into that of its surroundings. A guided
 /// filter: it smooths texture but stops at strong edges, where a plain blur would leave halos. `edge` is the variance
 /// in brightness from which something counts as one.
+///
+/// Cropped at the end, because a kernel sometimes read the endless result of the blur at the wrong scale.
 private func surroundings(_ linear: CIImage, edge: Double) throws -> CIImage {
     let size = linear.extent.size, scale = min(1, 256 / max(size.width, size.height))
     func measured(_ name: String, _ image: CIImage, _ extent: CGRect, _ more: [Any] = []) throws -> CIImage {
@@ -135,6 +137,7 @@ private func surroundings(_ linear: CIImage, edge: Double) throws -> CIImage {
         .transformed(by: .init(scaleX: scale, y: scale)).applyingGaussianBlur(sigma: 5).cropped(to: small)
     return try measured("smoothing", brightness, small, [CIVector(x: edge, y: 0)]).clampedToExtent()
         .applyingGaussianBlur(sigma: 5).transformed(by: .init(scaleX: 1 / scale, y: 1 / scale))
+        .cropped(to: linear.extent)
 }
 
 /// An S-curve that keeps black, middle gray and white where they are.
@@ -164,7 +167,8 @@ func matched(_ cube: CIImage, _ alignment: Alignment, gain: CIImage) throws -> C
     let size = cube.extent.size, terms = alignment.terms.map { CGFloat($0) }
     let reach = alignment.largestOffset(width: Int(size.width), height: Int(size.height)) * max(size.width, size.height) + 2
     let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
-    guard let input = cube.clampedToExtent().matchedFromWorkingSpace(to: linear),
+    let around = cube.extent.insetBy(dx: -reach, dy: -reach).integral
+    guard let input = cube.clampedToExtent().cropped(to: around).matchedFromWorkingSpace(to: linear),
           let output = try kernel("matched").apply(
               extent: cube.extent, roiCallback: { $0 == 0 ? $1.insetBy(dx: -reach, dy: -reach) : $1 },
               arguments: [input, gain, CIVector(x: size.width, y: size.height), CIVector(x: terms[0], y: terms[1]),

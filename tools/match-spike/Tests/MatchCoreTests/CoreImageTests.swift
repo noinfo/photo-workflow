@@ -142,18 +142,23 @@ func ciImage(_ image: PixelImage) -> CIImage {
         let value = UInt8(i % width)
         return [value, value, value, 255]
     }))
-    func check(_ image: CIImage, _ name: String) throws {
+    func check(_ image: CIImage, _ name: String, _ context: CIContext) throws {
         let out = try floatPixels(image, width: width, height: 4, context: context)
         let light = out.planes[0].values
         for x in 1..<width { #expect(light[width + x] >= light[width + x - 1] - 0.002, "\(name) at \(x)") }
     }
+    // The first render of a context once came out wrong, in one of three runs.
+    let dark = ramp.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -highlightStops])
+    for round in 0..<20 {
+        try check(toned(ramp, darker: dark, highlights: -100, shadows: 0), "round \(round)", CIContext())
+    }
     for amount in [-100.0, -50, 50, 100] {
         let darker = ramp.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: min(0, amount / 100 * highlightStops)])
-        try check(toned(ramp, darker: darker, highlights: amount, shadows: 0), "highlights \(amount)")
-        try check(toned(ramp, darker: ramp, highlights: 0, shadows: amount), "shadows \(amount)")
-        try check(toned(ramp, darker: darker, highlights: amount, shadows: -amount), "both \(amount)")
-        try check(contrasted(ramp, amount), "contrast \(amount)")
-        try check(clarified(ramp, amount), "clarity \(amount)")
+        try check(toned(ramp, darker: darker, highlights: amount, shadows: 0), "highlights \(amount)", context)
+        try check(toned(ramp, darker: ramp, highlights: 0, shadows: amount), "shadows \(amount)", context)
+        try check(toned(ramp, darker: darker, highlights: amount, shadows: -amount), "both \(amount)", context)
+        try check(contrasted(ramp, amount), "contrast \(amount)", context)
+        try check(clarified(ramp, amount), "clarity \(amount)", context)
     }
 }
 
