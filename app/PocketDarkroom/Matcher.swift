@@ -122,7 +122,10 @@ actor Matcher {
 
 private extension EditablePhoto {
     func image(_ edits: Edits) throws -> CIImage {
-        try image(exposure: edits.exposure, warmth: edits.warmth, tint: edits.tint)
+        try image(
+            exposure: edits.exposure, contrast: edits.contrast, highlights: edits.highlights, shadows: edits.shadows,
+            warmth: edits.warmth, tint: edits.tint
+        )
     }
 }
 

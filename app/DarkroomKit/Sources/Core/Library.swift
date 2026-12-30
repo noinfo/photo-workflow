@@ -51,12 +51,25 @@ public struct Edits: Hashable, Sendable {
     public var warmth = 0.0
     /// From -100 to 100, toward green or magenta.
     public var tint = 0.0
+    /// These three also go from -100 to 100, toward darker (or flatter) and toward brighter (or stronger).
+    public var contrast = 0.0
+    public var highlights = 0.0
+    public var shadows = 0.0
 
-    public init(exposure: Double = 0, warmth: Double = 0, tint: Double = 0) {
+    public init(
+        exposure: Double = 0, warmth: Double = 0, tint: Double = 0,
+        contrast: Double = 0, highlights: Double = 0, shadows: Double = 0
+    ) {
         self.exposure = exposure
         self.warmth = warmth
         self.tint = tint
+        self.contrast = contrast
+        self.highlights = highlights
+        self.shadows = shadows
     }
+
+    /// In the order of the database columns.
+    var values: [Double] { [exposure, warmth, tint, contrast, highlights, shadows] }
 }
 
 /// What the user sees as one photo: a RAW, a JPEG, or both.
@@ -122,6 +135,11 @@ public final class Library: Sendable {
         )
         """,
         "ALTER TABLE assets ADD COLUMN aspect REAL",
+        """
+        ALTER TABLE edits ADD COLUMN contrast REAL NOT NULL DEFAULT 0;
+        ALTER TABLE edits ADD COLUMN highlights REAL NOT NULL DEFAULT 0;
+        ALTER TABLE edits ADD COLUMN shadows REAL NOT NULL DEFAULT 0
+        """,
     ]
 
     private func migrate() throws {
@@ -159,7 +177,7 @@ public final class Library: Sendable {
     /// The developed RAW. Named after both files, so a JPEG that arrives later gives a new one. Raise the number
     /// at the end when the match gets better, or old results stay.
     public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?, edits: Edits = Edits()) -> URL {
-        let edited = edits == Edits() ? "" : "-edit_\(edits.exposure)_\(edits.warmth)_\(edits.tint)"
+        let edited = edits == Edits() ? "" : "-edit" + edits.values.map { "_\($0)" }.joined()
         return folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
             .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-2\(edited).jpg")
     }
@@ -246,7 +264,8 @@ public final class Library: Sendable {
         let offset = 2 + Self.assetColumns.count, edits = offset + Self.assetColumns.count
         return try database.rows("""
             SELECT pairs.id, pairs.confidence, \(Self.columns("raw")), \(Self.columns("jpeg")),
-                edits.exposure, edits.warmth, edits.tint, COALESCE(jpeg.aspect, raw.aspect, 0) FROM pairs
+                edits.exposure, edits.warmth, edits.tint, edits.contrast, edits.highlights, edits.shadows,
+                COALESCE(jpeg.aspect, raw.aspect, 0) FROM pairs
             LEFT JOIN assets raw ON raw.id = pairs.rawAssetID LEFT JOIN assets jpeg ON jpeg.id = pairs.jpegAssetID
             LEFT JOIN edits ON edits.assetID = pairs.rawAssetID
             WHERE \(condition)
@@ -255,8 +274,11 @@ public final class Library: Sendable {
             Photo(id: $0.text(0)!, raw: Self.asset($0, 2), jpeg: Self.asset($0, offset),
                   confidence: Confidence(rawValue: $0.text(1)!) ?? .unpaired,
                   // Without an entry these read as zero, which is no edit.
-                  edits: Edits(exposure: $0.double(edits), warmth: $0.double(edits + 1), tint: $0.double(edits + 2)),
-                  aspect: $0.double(edits + 3) > 0 ? $0.double(edits + 3) : nil)
+                  edits: Edits(
+                      exposure: $0.double(edits), warmth: $0.double(edits + 1), tint: $0.double(edits + 2),
+                      contrast: $0.double(edits + 3), highlights: $0.double(edits + 4), shadows: $0.double(edits + 5)
+                  ),
+                  aspect: $0.double(edits + 6) > 0 ? $0.double(edits + 6) : nil)
         }
     }
 
@@ -265,8 +287,10 @@ public final class Library: Sendable {
     }
 
     public func save(_ edits: Edits, ofRAW raw: Asset) throws {
-        try database.run("INSERT OR REPLACE INTO edits (assetID, exposure, warmth, tint) VALUES (?, ?, ?, ?)",
-                         [raw.id, edits.exposure, edits.warmth, edits.tint])
+        try database.run("""
+            INSERT OR REPLACE INTO edits (assetID, exposure, warmth, tint, contrast, highlights, shadows)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, [raw.id] + edits.values)
     }
 
     /// Asks `measure` for the shape of each photo that has none yet, and remembers it. False if nothing was missing.
