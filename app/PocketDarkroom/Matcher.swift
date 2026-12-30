@@ -55,7 +55,10 @@ actor Matcher {
         // While a slider moves, only the newest of the waiting positions counts.
         try Task.checkCancellation()
         return try autoreleasepool {
-            let image = try editable(raw, matchedTo: jpeg, in: library).image(edits)
+            let photo = try editable(raw, matchedTo: jpeg, in: library)
+            let clock = ContinuousClock(), start = clock.now
+            defer { logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)") }
+            let image = try photo.image(edits)
             guard let pixels = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
@@ -122,7 +125,10 @@ actor Matcher {
 
 private extension EditablePhoto {
     func image(_ edits: Edits) throws -> CIImage {
-        try image(exposure: edits.exposure, warmth: edits.warmth, tint: edits.tint)
+        try image(
+            exposure: edits.exposure, contrast: edits.contrast, highlights: edits.highlights, shadows: edits.shadows,
+            warmth: edits.warmth, tint: edits.tint
+        )
     }
 }
 

@@ -66,16 +66,70 @@ func ciImage(_ image: PixelImage) -> CIImage {
         let p = try pixels(image, width: 48, height: 32, context: context)
         return (0..<(48 * 32)).map { p.color($0 % 48, $0 / 48) }.reduce(.zero, +) / Float(48 * 32)
     }
-    let unedited = try average(photo.image(exposure: 0, warmth: 0, tint: 0))
+    let unedited = try average(photo.image())
     #expect(try distance(unedited, average(finished)) < 0.01)
-    let darker = try average(photo.image(exposure: -1, warmth: 0, tint: 0))
+    let darker = try average(photo.image(exposure: -1))
     #expect(darker.max() < unedited.min())
-    let warmer = try average(photo.image(exposure: 0, warmth: 60, tint: 0))
+    let warmer = try average(photo.image(warmth: 60))
     #expect(warmer.x / warmer.z > 1.05 * unedited.x / unedited.z)
-    let magenta = try average(photo.image(exposure: 0, warmth: 0, tint: 60))
+    let magenta = try average(photo.image(tint: 60))
     #expect((magenta.x + magenta.z) / magenta.y > 1.03 * (unedited.x + unedited.z) / unedited.y)
+    // The 75 darkest and 75 brightest of 1536 pixels, found in the unedited photo.
+    let before = try pixels(photo.image(), width: 48, height: 32, context: context)
+    let order = (0..<(48 * 32)).sorted { before.color($0 % 48, $0 / 48).max() < before.color($1 % 48, $1 / 48).max() }
+    func change(_ image: CIImage) throws -> (dark: Float, bright: Float) {
+        let after = try pixels(image, width: 48, height: 32, context: context)
+        func mean(_ places: ArraySlice<Int>) -> Float {
+            places.map { (after.color($0 % 48, $0 / 48) - before.color($0 % 48, $0 / 48)).sum() / 3 }.reduce(0, +) / Float(places.count)
+        }
+        return (mean(order.prefix(75)), mean(order.suffix(75)))
+    }
+    let recovered = try change(photo.image(highlights: -100))
+    #expect(recovered.bright < -0.02 && recovered.bright < recovered.dark)
+    let lifted = try change(photo.image(shadows: 100))
+    #expect(lifted.dark > 0.02 && lifted.dark > lifted.bright)
+    let stronger = try change(photo.image(contrast: 100)), flatter = try change(photo.image(contrast: -100))
+    #expect(stronger.bright - stronger.dark > 0.02 && flatter.bright - flatter.dark < -0.02)
     // Going back is exact, because nothing builds on the earlier edits.
-    #expect(try distance(average(photo.image(exposure: 0, warmth: 0, tint: 0)), unedited) < 0.002)
+    #expect(try distance(average(photo.image()), unedited) < 0.002)
+}
+
+/// However far the sliders go, brighter must stay brighter, give or take half a step of 8 bits. Otherwise skies get dark rings around the sun.
+@Test func lightSlidersKeepTheOrderOfTones() throws {
+    let context = CIContext(), width = 256
+    let ramp = ciImage(PixelImage(width: width, height: 4, rgba: (0..<(width * 4)).flatMap { i -> [UInt8] in
+        let value = UInt8(i % width)
+        return [value, value, value, 255]
+    }))
+    func check(_ image: CIImage, _ name: String) throws {
+        let out = try floatPixels(image, width: width, height: 4, context: context)
+        let light = out.planes[0].values
+        for x in 1..<width { #expect(light[width + x] >= light[width + x - 1] - 0.002, "\(name) at \(x)") }
+    }
+    for amount in [-100.0, -50, 50, 100] {
+        let darker = ramp.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: min(0, amount / 100 * highlightStops)])
+        try check(toned(ramp, darker: darker, highlights: amount, shadows: 0), "highlights \(amount)")
+        try check(toned(ramp, darker: ramp, highlights: 0, shadows: amount), "shadows \(amount)")
+        try check(toned(ramp, darker: darker, highlights: amount, shadows: -amount), "both \(amount)")
+        try check(contrasted(ramp, amount), "contrast \(amount)")
+    }
+}
+
+/// Clouds must not turn into a flat gray.
+@Test func darkerHighlightsKeepFineDetail() throws {
+    let context = CIContext(), width = 256
+    let stripes = ciImage(PixelImage(width: width, height: 64, rgba: (0..<(width * 64)).flatMap { i -> [UInt8] in
+        let value: UInt8 = (i % width / 6) % 2 == 0 ? 215 : 200
+        return [value, value, value, 255]
+    }))
+    func contrast(_ image: CIImage) throws -> Float {
+        let light = try floatPixels(image, width: width, height: 64, context: context).planes[0].values
+        let middle = light[(width * 32 + 60)..<(width * 32 + 190)]
+        return middle.max()! - middle.min()!
+    }
+    let darker = stripes.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -highlightStops])
+    let after = try contrast(toned(stripes, darker: darker, highlights: -100, shadows: 0))
+    #expect(try after > 0.4 * contrast(stripes))
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {

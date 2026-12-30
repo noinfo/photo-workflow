@@ -345,7 +345,8 @@ struct ImportTests {
         defer { cleanUp() }
         for name in ["DSC00001.JPG", "DSC00001.ARW"] { card.add("100MSDCF/" + name) }
         card.add("100MSDCF/DSC00002.ARW", "DSC-RX100M7A", "2026:12:28 11:00:00")
-        let project = try library.createProject("P"), edits = Edits(exposure: -1.35, warmth: 20, tint: -5)
+        let project = try library.createProject("P")
+        let edits = Edits(exposure: -1.35, warmth: 20, tint: -5, contrast: 12, highlights: -60, shadows: 35)
         try await importAll(into: project)
         let raw = try #require(library.photos(in: project.id)[0].raw)
         try library.save(Edits(exposure: 1), ofRAW: raw)
@@ -421,6 +422,18 @@ struct ImportTests {
         let updated = try Library(root: root)
         #expect(try updated.projects().map(\.name) == ["Old"])
         #expect(try updated.photos(in: project.id).isEmpty)
+    }
+
+    @Test func keepsEditsFromBeforeTheLightSliders() async throws {
+        defer { cleanUp() }
+        card.add("100MSDCF/DSC00001.ARW")
+        let project = try library.createProject("Old")
+        try await importAll(into: project)
+        let raw = try #require(library.photos(in: project.id)[0].raw)
+        for column in ["contrast", "highlights", "shadows"] { try library.database.run("ALTER TABLE edits DROP COLUMN \(column)") }
+        try library.database.run("INSERT INTO edits (assetID, exposure, warmth, tint) VALUES (?, 0.5, 10, -3)", [raw.id])
+        try library.database.run("PRAGMA user_version = 3")
+        #expect(try Library(root: root).photos(in: project.id).map(\.edits) == [Edits(exposure: 0.5, warmth: 10, tint: -3)])
     }
 
     @Test func reopensAndRefusesNewerLibraries() throws {

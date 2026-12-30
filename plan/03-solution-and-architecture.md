@@ -397,10 +397,10 @@ Every import copies originals into `Projects/<projectID>/Originals/`. The app tr
 ### Order of operations
 
 ```
-1. RAW decode (CIRAWFilter, neutral) with the user's exposure, white balance and highlight recovery
+1. RAW decode (CIRAWFilter, neutral) with the user's exposure, white balance, highlights and shadows
 2. Lens alignment (measured against the camera JPEG)
 3. Match LUT (per-image), then the gain map (detail and local color) * matchStrength
-4. Tone: highlights, shadows, whites, blacks, contrast
+4. Tone: whites, blacks, contrast
 5. Color: saturation, vibrance, HSL (later)
 6. Local contrast/clarity (later)
 7. Crop + rotation + straighten + flip

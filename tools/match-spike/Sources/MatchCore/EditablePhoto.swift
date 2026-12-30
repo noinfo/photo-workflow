@@ -38,16 +38,74 @@ public final class EditablePhoto {
         try matched(applying(fit.lut, to: raw), fit.alignment, gain: gain)
     }
 
-    /// `exposure` is in stops. `warmth` and `tint` go from -100 to 100, toward yellow and toward magenta.
-    public func image(exposure: Double, warmth: Double, tint: Double) throws -> CIImage {
+    /// `exposure` is in stops. All others go from -100 to 100, `warmth` toward yellow and `tint` toward magenta.
+    /// Highlights and shadows go under the match like the exposure, contrast on top of it.
+    public func image(
+        exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0,
+        warmth: Double = 0, tint: Double = 0
+    ) throws -> CIImage {
         filter.exposure = self.exposure + Float(exposure)
         // In mired, where equal steps look equally big in any light. 100 is about from daylight to shade.
         let warmer = 1e6 / min(max(1e6 / temperature - Float(warmth) * 0.6, 20), 500)
         filter.neutralTemperature = warmth == 0 ? temperature : warmer
         filter.neutralTint = self.tint + Float(tint)
-        guard let match else { return try raw() }
-        return try placed(raw(), match.fit, gain: match.gain)
+        var image = try raw()
+        if highlights != 0 || shadows != 0 {
+            var darker = image
+            if highlights < 0 {
+                // Developed darker, because only the decoder still has what is above white.
+                filter.exposure += Float(highlights / 100 * highlightStops)
+                darker = try raw()
+            }
+            image = try toned(image, darker: darker, highlights: highlights, shadows: shadows)
+        }
+        if let match { image = try placed(image, match.fit, gain: match.gain) }
+        return try contrast == 0 ? image : contrasted(image, contrast)
     }
+}
+
+/// How much darker -100 makes the brightest areas.
+let highlightStops = 2.0
+
+/// Highlights and shadows, blended in by how bright the surroundings of a pixel are. So fine detail keeps its
+/// contrast, and middle tones hardly move.
+/// `darker` is the same photo with the exposure for these highlights, used only when they are negative.
+func toned(_ image: CIImage, darker: CIImage, highlights: Double, shadows: Double) throws -> CIImage {
+    let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
+    let amounts = CIVector(x: highlights / 100, y: shadows / 100)
+    guard let input = image.matchedFromWorkingSpace(to: linear), let darker = darker.matchedFromWorkingSpace(to: linear),
+          let output = try kernel("toned").apply(
+              extent: image.extent, roiCallback: { $1 }, arguments: [input, darker, surroundings(input), amounts]
+          )?.matchedToWorkingSpace(from: linear)
+    else { throw CocoaError(.featureUnsupported) }
+    return output
+}
+
+/// For each place the factor and offset that turn a pixel's brightness into that of its surroundings. A guided
+/// filter: it smooths texture but stops at strong edges, where a plain blur would leave halos.
+private func surroundings(_ linear: CIImage) throws -> CIImage {
+    let size = linear.extent.size, scale = min(1, 256 / max(size.width, size.height))
+    func measured(_ name: String, _ image: CIImage, _ extent: CGRect) throws -> CIImage {
+        guard let output = try kernel(name).apply(extent: extent, roiCallback: { $1 }, arguments: [image]) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        return output
+    }
+    let small = CGRect(x: 0, y: 0, width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    let brightness = try measured("brightness", linear, linear.extent).clampedToExtent()
+        .transformed(by: .init(scaleX: scale, y: scale)).applyingGaussianBlur(sigma: 5).cropped(to: small)
+    return try measured("smoothing", brightness, small).clampedToExtent()
+        .applyingGaussianBlur(sigma: 5).transformed(by: .init(scaleX: 1 / scale, y: 1 / scale))
+}
+
+/// An S-curve that keeps black, middle gray and white where they are.
+func contrasted(_ image: CIImage, _ contrast: Double) throws -> CIImage {
+    guard let input = image.matchedFromWorkingSpace(to: matchSpace),
+          let output = try kernel("contrasted").apply(
+              extent: image.extent, roiCallback: { $1 }, arguments: [input, CIVector(x: contrast / 100, y: 0)]
+          )?.matchedToWorkingSpace(from: matchSpace)
+    else { throw CocoaError(.featureUnsupported) }
+    return output
 }
 
 /// `Alignment.warped` and `GainMap.apply` in one step on the GPU. `cube` is the photo after the color cube.
@@ -56,7 +114,7 @@ func matched(_ cube: CIImage, _ alignment: Alignment, gain: CIImage) throws -> C
     let reach = alignment.largestOffset(width: Int(size.width), height: Int(size.height)) * max(size.width, size.height) + 2
     let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
     guard let input = cube.clampedToExtent().matchedFromWorkingSpace(to: linear),
-          let output = try matchedKernel.get().apply(
+          let output = try kernel("matched").apply(
               extent: cube.extent, roiCallback: { $0 == 0 ? $1.insetBy(dx: -reach, dy: -reach) : $1 },
               arguments: [input, gain, CIVector(x: size.width, y: size.height), CIVector(x: terms[0], y: terms[1]),
                           CIVector(x: terms[2], y: terms[3], z: terms[4])]
@@ -67,10 +125,14 @@ func matched(_ cube: CIImage, _ alignment: Alignment, gain: CIImage) throws -> C
 
 /// Compiled when first used, because Swift packages cannot build Core Image kernels.
 /// 0.004 is `GainMap.floor`. The alignment counts y from the top, Core Image from the bottom.
-private let matchedKernel = Result {
-    let kernels = try CIKernel.kernels(withMetalString: """
+private let kernels = Result {
+    try CIKernel.kernels(withMetalString: """
         #include <CoreImage/CoreImage.h>
         using namespace metal;
+
+        static float lightness(float3 color) {
+            return pow(clamp(max(color.r, max(color.g, color.b)), 0.0, 1.0), 1 / 2.2);
+        }
 
         [[stitchable]] float4 matched(
             coreimage::sampler photo, coreimage::sampler gain, float2 size, float2 shift, float3 stretch,
@@ -85,8 +147,45 @@ private let matchedKernel = Result {
             float3 factor = gain.sample(gain.transform(position)).rgb;
             return float4((color + 0.004) * factor - 0.004, 1);
         }
+
+        [[stitchable]] float4 toned(
+            coreimage::sampler photo, coreimage::sampler darker, coreimage::sampler surroundings, float2 amounts,
+            coreimage::destination dest
+        ) {
+            float3 color = photo.sample(photo.transform(dest.coord())).rgb;
+            float2 local = surroundings.sample(surroundings.transform(dest.coord())).rg;
+            float around = clamp(local.x * lightness(color) + local.y, 0.0, 1.0);
+            if (amounts.x < 0) {
+                // The most that can be blended in without light gray ending up brighter than white.
+                float darkest = exp2(\(highlightStops) * amounts.x), linear = pow(around, 2.2);
+                float curve = pow(1 + (1 / (darkest * darkest * darkest) - 1) * linear * linear * linear, -1 / 3.0);
+                color = mix(color, darker.sample(darker.transform(dest.coord())).rgb, (1 - curve) / (1 - darkest));
+            } else {
+                color *= exp2(0.75 * amounts.x * smoothstep(0.3, 1.0, around));
+            }
+            return float4(color * exp2(2.25 * amounts.y * (1 - smoothstep(0.0, 0.8, around))), 1);
+        }
+
+        [[stitchable]] float4 brightness(coreimage::sampler photo, coreimage::destination dest) {
+            float value = lightness(photo.sample(photo.transform(dest.coord())).rgb);
+            return float4(value, value * value, 0, 1);
+        }
+
+        [[stitchable]] float4 smoothing(coreimage::sampler blurred, coreimage::destination dest) {
+            float2 mean = blurred.sample(blurred.transform(dest.coord())).rg;
+            float spread = max(mean.y - mean.x * mean.x, 0.0), keep = spread / (spread + 0.003);
+            return float4(keep, mean.x * (1 - keep), 0, 1);
+        }
+
+        [[stitchable]] float4 contrasted(coreimage::sampler photo, float2 amount, coreimage::destination dest) {
+            float3 color = clamp(photo.sample(photo.transform(dest.coord())).rgb, 0.0, 1.0);
+            return float4(color + 0.8 * amount.x * color * (1 - color) * (2 * color - 1), 1);
+        }
         """)
-    guard let kernel = kernels.first else { throw CocoaError(.featureUnsupported) }
+}
+
+private func kernel(_ name: String) throws -> CIKernel {
+    guard let kernel = try kernels.get().first(where: { $0.name == name }) else { throw CocoaError(.featureUnsupported) }
     return kernel
 }
 
