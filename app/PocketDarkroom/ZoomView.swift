@@ -1,9 +1,25 @@
 import SwiftUI
 
+/// The part of the photo on screen while zoomed in.
+struct Look: Equatable, Sendable {
+    /// From 0 to 1, from the top left.
+    let part: CGRect
+    /// In pixels of the screen.
+    let width: Double
+}
+
+/// A sharper piece to lay over the photo.
+struct Detail {
+    let image: UIImage
+    /// As in `Look`.
+    let part: CGRect
+}
+
 /// The photo to pinch, drag and double tap. UIKit's scroll view, because it hands swipes on to the pages around it as
 /// long as the photo is not zoomed in.
 struct ZoomView: UIViewRepresentable {
     let image: UIImage
+    let detail: Detail?
     /// Zooms out again as soon as another photo is shown.
     let isCurrent: Bool
     /// While editing, a drag must not leave the photo.
@@ -11,12 +27,16 @@ struct ZoomView: UIViewRepresentable {
     /// Takes the spot that is tapped, from 0 to 1. Nil while none is looked for.
     let pick: ((CGPoint) -> Void)?
     @Binding var isHolding: Bool
+    /// Called when the photo comes to rest, with nil if it is not zoomed in.
+    let look: (Look?) -> Void
 
     func makeUIView(context: Context) -> ZoomScrollView { ZoomScrollView() }
 
     func updateUIView(_ view: ZoomScrollView, context: Context) {
         view.show(image)
+        view.detail = detail
         view.pick = pick
+        view.look = look
         view.hold = { isHolding = $0 }
         view.alwaysBounceHorizontal = isEditing
         if !isCurrent { view.zoomScale = 1 }
@@ -26,7 +46,14 @@ struct ZoomView: UIViewRepresentable {
 final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
     var pick: ((CGPoint) -> Void)?
     var hold: ((Bool) -> Void)?
-    private let photo = UIImageView()
+    var look: ((Look?) -> Void)?
+    var detail: Detail? {
+        didSet {
+            sharp.image = detail?.image
+            placeDetail()
+        }
+    }
+    private let photo = UIImageView(), sharp = UIImageView()
     /// The size of this view that the photo was last fitted to.
     private var fitted = CGSize.zero
     /// The part of the photo in the middle of the screen, from 0 to 1.
@@ -37,6 +64,7 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
     init() {
         super.init(frame: .zero)
         addSubview(photo)
+        photo.addSubview(sharp)
         delegate = self
         maximumZoomScale = 8
         showsHorizontalScrollIndicator = false
@@ -84,6 +112,37 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
             x: offset(middle.x, photo.frame.width, bounds.width), y: offset(middle.y, photo.frame.height, bounds.height)
         )
         isFitting = false
+        placeDetail()
+        rested()
+    }
+
+    private func placeDetail() {
+        let size = photo.bounds.size, part = detail?.part ?? .zero
+        sharp.frame = CGRect(
+            x: part.minX * size.width, y: part.minY * size.height, width: part.width * size.width, height: part.height * size.height
+        )
+    }
+
+    private func rested() {
+        let size = photo.frame.size, seen = bounds.intersection(photo.frame)
+        var now: Look?
+        if zoomScale > 1.01, !seen.isEmpty {
+            now = Look(
+                part: CGRect(
+                    x: seen.minX / size.width, y: seen.minY / size.height, width: seen.width / size.width, height: seen.height / size.height
+                ),
+                width: Double(seen.width * traitCollection.displayScale)
+            )
+        }
+        // Later, because this can come while SwiftUI is still updating.
+        Task { look?(now) }
+    }
+
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { rested() }
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rested() }
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { rested() }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { rested() }
     }
 
     private func center(_ content: CGSize) {

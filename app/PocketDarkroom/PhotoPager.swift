@@ -16,6 +16,10 @@ struct PhotoPager: View {
     @State private var whole: UIImage?
     /// Nil while not cropping.
     @State private var cropShape: CropShape?
+    /// Nil while not zoomed in.
+    @State private var look: Look?
+    /// What `look` shows, from all pixels of the RAW.
+    @State private var detail: (sharp: Detail, crop: Crop)?
     @State private var isPicking = false
     /// Set after a tap on a spot that the eyedropper cannot use.
     @State private var pickedInVain = false
@@ -59,7 +63,19 @@ struct PhotoPager: View {
                 }
             }
         }
-        .task(id: shown) { await showEdits() }
+        // What is on screen first. While a slider moves, the rest of the photo waits for it to stop.
+        .task(id: Wanted(shown: shown, photo: current, saved: edits == nil ? photo?.edits : nil, look: look)) {
+            await showDetail()
+            // The sharp part covers the screen, so the rest can wait until the slider really rests. Developing it makes the
+            // next change of the sharp part slower.
+            if look != nil, edits != nil, cropShape == nil,
+               (try? await Task.sleep(for: .milliseconds(500))) == nil { return }
+            await showEdits()
+        }
+        .onChange(of: current) {
+            look = nil
+            detail = nil
+        }
         .onChange(of: isPicking) { if !isPicking { pickedInVain = false } }
         // Nothing may hold up the sliders.
         .onChange(of: edits == nil) {
@@ -84,6 +100,27 @@ struct PhotoPager: View {
         guard var edits else { return nil }
         if cropShape != nil { edits.crop = Crop() }
         return Shown(edits: edits, isWhole: cropShape != nil)
+    }
+
+    private struct Wanted: Equatable { let shown: Shown?, photo: String?, saved: Edits?, look: Look? }
+
+    /// Not after the crop has changed, because then it belongs somewhere else.
+    private var fittingDetail: Detail? {
+        guard let detail, let photo, detail.crop == (edits ?? photo.edits).crop else { return nil }
+        return detail.sharp
+    }
+
+    private func showDetail() async {
+        guard let look, cropShape == nil, let photo, let raw = photo.raw, let library = model.library else {
+            detail = nil
+            return
+        }
+        let edits = edits ?? photo.edits
+        // If it fails, the photo just stays less sharp.
+        guard let image = try? await Matcher.shared.detail(raw, matchedTo: photo.jpeg, edits: edits, look: look, in: library),
+              photo.id == current, self.look != nil, cropShape == nil
+        else { return }
+        detail = (Detail(image: UIImage(cgImage: image), part: look.part), edits.crop)
     }
 
     private func showEdits() async {
@@ -139,6 +176,8 @@ struct PhotoPager: View {
                 ForEach(photos) { photo in
                     PhotoPage(photo: photo, isCurrent: photo.id == current, isEditing: edits != nil, showsCamera: showsCamera,
                               edited: photo.id == current ? edited : nil,
+                              detail: photo.id == current ? fittingDetail : nil,
+                              look: photo.id == current ? $look : .constant(nil),
                               pick: isPicking && photo.id == current ? { neutralize($0) } : nil,
                               pickedInVain: pickedInVain)
                         .containerRelativeFrame([.horizontal, .vertical])
@@ -169,11 +208,14 @@ private struct PhotoPage: View {
     let showsCamera: Bool
     /// The newest state while editing.
     let edited: UIImage?
+    let detail: Detail?
+    @Binding var look: Look?
     /// Takes the spot that is tapped, from 0 to 1. Nil while none is looked for.
     let pick: ((CGPoint) -> Void)?
     let pickedInVain: Bool
     @State private var camera: UIImage?
     @State private var cameraCrop: Crop?
+    @State private var cameraDetail: Detail?
     @State private var developed: UIImage?
     @State private var problem: String?
     @State private var isHolding = false
@@ -182,7 +224,12 @@ private struct PhotoPage: View {
         let raw: String?, jpeg: String?, edits: Edits, isCurrent: Bool, returns: Int
     }
 
-    private var comparing: Bool { (isHolding || showsCamera) && camera != nil }
+    private struct CameraWork: Equatable { let look: Look?, crop: Crop }
+
+    private var comparing: Bool { (isHolding || showsCamera || photo.raw == nil) && camera != nil }
+
+    /// Whether what is on screen has all pixels. Nil if the photo is not zoomed in.
+    private var isFullSize: Bool? { look.map { (comparing ? cameraDetail : detail)?.part == $0.part } }
 
     private var caption: String {
         if photo.raw == nil { return "JPEG only" }
@@ -197,14 +244,20 @@ private struct PhotoPage: View {
     var body: some View {
         ZStack {
             if let image = comparing ? camera : edited ?? developed ?? camera {
-                ZoomView(image: image, isCurrent: isCurrent, isEditing: isEditing, pick: pick, isHolding: $isHolding)
+                ZoomView(
+                    image: image, detail: comparing ? cameraDetail : detail, isCurrent: isCurrent, isEditing: isEditing, pick: pick,
+                    isHolding: $isHolding
+                ) { look = $0 }
             } else if problem == nil {
                 ProgressView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            Text(caption)
+            HStack(spacing: 6) {
+                if isFullSize == false { ProgressView().controlSize(.small) }
+                Text(isFullSize.map { ($0 ? "Full size · " : "Preview · ") + caption } ?? caption)
+            }
                 .font(.footnote)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -215,6 +268,14 @@ private struct PhotoPage: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(photo.name), \(caption)")
         .accessibilityAddTraits(.isImage)
+        .task(id: CameraWork(look: comparing ? look : nil, crop: photo.edits.crop)) {
+            cameraDetail = nil
+            guard comparing, let look, let jpeg = photo.jpeg, let library = model.library,
+                  let image = try? await Matcher.shared.detail(ofCamera: jpeg, crop: photo.edits.crop, look: look, in: library),
+                  !Task.isCancelled
+            else { return }
+            cameraDetail = Detail(image: UIImage(cgImage: image), part: look.part)
+        }
         // Also after a return to the app, because leaving it stops the work.
         .task(id: Work(
             raw: photo.raw?.id, jpeg: photo.jpeg?.id, edits: photo.edits, isCurrent: isCurrent, returns: model.returns

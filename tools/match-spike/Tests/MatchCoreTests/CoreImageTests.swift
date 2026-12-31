@@ -90,6 +90,18 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(lifted.dark > 0.02 && lifted.dark > lifted.bright)
     let stronger = try change(photo.image(contrast: 100)), flatter = try change(photo.image(contrast: -100))
     #expect(stronger.bright - stronger.dark > 0.02 && flatter.bright - flatter.dark < -0.02)
+    // At full size it is the same photo, with more to see.
+    let plain = try photo.enlarged(camera: nil, context: context).image()
+    // With itself as the camera JPEG, all has to stay as it is.
+    let full = try photo.enlarged(camera: plain, context: context)
+    #expect(try full.image().extent.size == CGSize(width: 960, height: 640))
+    for edited in [try (photo.image(), full.image()), try (photo.image(exposure: -1, highlights: -60, shadows: 60, warmth: 20, clarity: 50),
+                                                         full.image(exposure: -1, highlights: -60, shadows: 60, warmth: 20, clarity: 50))] {
+        let small = try pixels(edited.0, width: 48, height: 32, context: context)
+        let large = try pixels(edited.1, width: 48, height: 32, context: context)
+        let off = (0..<(48 * 32)).map { distance(small.color($0 % 48, $0 / 48), large.color($0 % 48, $0 / 48)) }
+        #expect(off.reduce(0, +) / Float(off.count) < 0.02)
+    }
     // The eyedropper, on the place that is closest to gray anyway, after both sliders were moved.
     func cast(_ image: CIImage, _ i: Int) throws -> Float {
         let color = try pixels(image, width: 48, height: 32, context: context).color(i % 48, i / 48)
@@ -190,6 +202,38 @@ func ciImage(_ image: PixelImage) -> CIImage {
     // The same stripes show what clarity does.
     #expect(try contrast(clarified(stripes, 100)) > 1.4 * contrast(stripes))
     #expect(try contrast(clarified(stripes, -100)) < 0.7 * contrast(stripes))
+}
+
+/// Noise and texture are equally strong here. Only the camera JPEG tells which is which.
+@Test func noiseGoesAndTextureStays() throws {
+    let context = CIContext(), width = 256, height = 128
+    var random = SplitMix64(state: 5)
+    func image(noise: Int) -> CIImage {
+        var rgba: [UInt8] = []
+        for i in 0..<(width * height) {
+            let x = i % width, stripe = x < width / 2 ? 0 : (x / 6 % 2 == 0 ? 12 : -12)
+            for _ in 0..<3 { rgba.append(UInt8(128 + stripe + Int.random(in: -noise...noise, using: &random))) }
+            rgba.append(255)
+        }
+        return ciImage(PixelImage(width: width, height: height, rgba: rgba))
+    }
+    /// How far the flat left side is from even, and how much the stripes on the right differ, in lightness.
+    func measured(_ image: CIImage) throws -> (noise: Float, stripes: Float) {
+        let light = try floatPixels(image, width: width, height: height, context: context).planes[0].values
+        var noise: Float = 0, bright: Float = 0, dark: Float = 0
+        for y in 20..<108 {
+            for x in 20..<108 { noise += abs(light[y * width + x] - 128.0 / 255) / Float(88 * 88) }
+            for x in 150..<234 {
+                if x / 6 % 2 == 0 { bright += light[y * width + x] / Float(88 * 42) } else { dark += light[y * width + x] / Float(88 * 42) }
+            }
+        }
+        return (noise, bright - dark)
+    }
+    let noisy = image(noise: 16), clean = image(noise: 0), even = CIImage(color: .white).cropped(to: noisy.extent)
+    let factors = try detailFactors(for: noisy, like: clean, times: even)
+    let before = try measured(noisy), after = try measured(matched(noisy, Alignment(), gain: factors)), wanted = try measured(clean)
+    #expect(after.noise < 0.35 * before.noise, "\(after.noise) of \(before.noise)")
+    #expect(abs(after.stripes / wanted.stripes - 1) < 0.2, "\(after.stripes) instead of \(wanted.stripes)")
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {

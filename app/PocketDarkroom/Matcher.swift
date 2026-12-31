@@ -15,12 +15,18 @@ actor Matcher {
     static let longEdge = 2048
     private let context = CIContext(options: [.cacheIntermediates: false])
     /// Remembers the opened RAW, so that a slider only repeats what it changes.
-    private let editContext = CIContext(options: [.cacheIntermediates: true])
+    /// The usual 256 MB hardly hold one RAW at full size, so the next change would open it again.
+    private let editContext = CIContext(options: [
+        .cacheIntermediates: true, .memoryTarget: min(1024, ProcessInfo.processInfo.physicalMemory / 8_000_000),
+    ])
 
     /// The photo that was edited last. Only one, because it keeps several hundred MB.
-    private var editing: (raw: Asset, jpeg: Asset?, photo: EditablePhoto)? {
+    private var editing: (raw: Asset, jpeg: Asset?, photo: EditablePhoto, full: EditablePhoto?)? {
         didSet { if editing == nil { editContext.clearCaches() } }
     }
+
+    /// Those of the last `detail`, for the log.
+    private var detailEdits = Edits()
 
     /// Goes up whenever the app leaves or returns to the screen. The system refuses graphics work in the background,
     /// and an image from that time may be black, so nothing is kept unless this was even and did not change.
@@ -66,12 +72,72 @@ actor Matcher {
         }
     }
 
+    /// What is on screen while zoomed in, from all pixels of the RAW.
+    func detail(_ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, look: Look, in library: Library) throws -> CGImage {
+        try Task.checkCancellation()
+        return try autoreleasepool {
+            let photo = try editable(raw, matchedTo: jpeg, in: library)
+            let full = try editing?.full ?? enlarged(photo, raw, matchedTo: jpeg, in: library)
+            let clock = ContinuousClock(), start = clock.now
+            defer { logger.info("\(raw.fileName, privacy: .public): detail \(milliseconds(clock.now - start), privacy: .public)") }
+            detailEdits = edits
+            return try rendered(full.image(edits).part(look.part, of: edits.crop, largestWidth: look.width), with: editContext)
+        }
+    }
+
+    private func enlarged(
+        _ photo: EditablePhoto, _ raw: Asset, matchedTo jpeg: Asset?, in library: Library
+    ) throws -> EditablePhoto {
+        let clock = ContinuousClock(), start = clock.now, changes = Self.screenChanges.load(ordering: .relaxed)
+        let full = try photo.enlarged(camera: jpeg.map { try cameraJPEG(library.original($0)) }, context: editContext)
+        guard changes.isMultiple(of: 2), changes == Self.screenChanges.load(ordering: .relaxed) else { throw CancellationError() }
+        editing?.full = full
+        let time = milliseconds(clock.now - start)
+        logger.info("\(raw.fileName, privacy: .public): full size ready \(time, privacy: .public), \(full.decoder, privacy: .public)")
+        return full
+    }
+
+    /// The same part of the camera JPEG, to compare.
+    func detail(ofCamera jpeg: Asset, crop: Crop, look: Look, in library: Library) throws -> CGImage {
+        try Task.checkCancellation()
+        defer { context.clearCaches() }
+        return try autoreleasepool {
+            let camera = try cameraJPEG(library.original(jpeg)).part(look.part, of: crop, largestWidth: look.width)
+            let image = try rendered(camera, with: context)
+            #if DEBUG
+            logNoise(CIImage(cgImage: image), jpeg, crop: crop, look: look)
+            #endif
+            return image
+        }
+    }
+
+    #if DEBUG
+    /// `camera` is the part of the JPEG that is on screen.
+    private func logNoise(_ camera: CIImage, _ jpeg: Asset, crop: Crop, look: Look) {
+        guard let full = editing?.full, editing?.jpeg == jpeg else {
+            return logger.info("\(jpeg.fileName, privacy: .public): noise not measured, no RAW at full size")
+        }
+        do {
+            let photos = try [Edits(), detailEdits].map { try full.image($0).part(look.part, of: crop, largestWidth: look.width) }
+            let levels = try grain([camera] + photos, context: editContext).map { $0.formatted(.number.precision(.fractionLength(2))) }
+            let text = "JPEG \(levels[0]), RAW \(levels[1]), with edits \(levels[2])"
+            logger.info("\(jpeg.fileName, privacy: .public): noise in the middle: \(text, privacy: .public)")
+        } catch { logger.info("\(jpeg.fileName, privacy: .public): noise not measured, \(error, privacy: .public)") }
+    }
+    #endif
+
+    private func rendered(_ image: CIImage, with context: CIContext) throws -> CGImage {
+        guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return pixels
+    }
+
     /// A higher quality takes longer for a straightened photo.
     private func pixels(_ photo: EditablePhoto, _ edits: Edits, quality: CGInterpolationQuality) throws -> CGImage {
-        let image = try photo.image(edits)
-        guard let whole = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace),
-              let cropped = whole.cropped(edits.crop, quality: quality)
-        else { throw CocoaError(.fileReadCorruptFile) }
+        guard let cropped = try rendered(photo.image(edits), with: editContext).cropped(edits.crop, quality: quality) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         return cropped
     }
 
@@ -104,7 +170,7 @@ actor Matcher {
         }
         let photo = try EditablePhoto(library.original(raw), longEdge: Self.longEdge, match: match, context: editContext)
         logger.info("\(raw.fileName, privacy: .public): ready to edit \(milliseconds(clock.now - start), privacy: .public)")
-        editing = (raw, jpeg, photo)
+        editing = (raw, jpeg, photo, nil)
         return photo
     }
 

@@ -18,10 +18,14 @@ public func neutralRAW(_ url: URL, exposure: Float = 0, warmth: Float = 0) throw
     return (try developed(filter, url), filter.decoderVersion.rawValue)
 }
 
-func neutralFilter(_ url: URL) throws -> CIRAWFilter {
+/// `newest` takes the decoder that removes noise while it puts the colors together (RAW 9, from iPadOS 27 on, for the
+/// cameras Apple lists), if there is one. It is slower, and its colors are almost the same.
+func neutralFilter(_ url: URL, newest: Bool = false) throws -> CIRAWFilter {
     guard let filter = CIRAWFilter(imageURL: url) else {
         throw MatchError.cannotDecode(url.lastPathComponent)
     }
+    // By its text, because the name is missing in Xcode 26. First of all, because it resets the settings.
+    if newest, let version = filter.supportedDecoderVersions.first(where: { $0.rawValue == "9" }) { filter.decoderVersion = version }
     // Spatial processing would blur the color relation; everything else stays as shot.
     filter.localToneMapAmount = 0
     filter.sharpnessAmount = 0
@@ -204,6 +208,20 @@ public func editTests(
         tests.append(EditTest(name: edit.name, matched: picture(matched), plain: picture(photo.plain)))
     }
     return (tests, recovered)
+}
+
+/// How grainy images of the same place are, in levels of 8 bits, for the log. Measured in the middle, where the first
+/// one is calmest.
+public func grain(_ images: [CIImage], context: CIContext) throws -> [Double] {
+    guard let extent = images.first?.extent else { return [] }
+    let width = min(512, Int(extent.width)), height = min(512, Int(extent.height))
+    let area = CGRect(x: (Int(extent.width) - width) / 2, y: (Int(extent.height) - height) / 2, width: width, height: height)
+    let powers = try images.map { image -> [Float] in
+        var light = try floatPixels(image.cropped(to: area), width: width, height: height, context: context).planes[0]
+        return light.splitBand(0).localPower(0).values
+    }
+    let calm = powers[0].indices.sorted { powers[0][$0] < powers[0][$1] }.prefix(width * height / 4)
+    return powers.map { power in (calm.reduce(0) { $0 + Double(power[$1]) } / Double(max(calm.count, 1))).squareRoot() * 255 }
 }
 
 /// Applies the cube on the GPU, in the encoded space it was fitted in.
