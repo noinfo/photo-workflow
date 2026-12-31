@@ -12,6 +12,9 @@ struct PhotoPager: View {
     /// Nil while not editing.
     @State private var edits: Edits?
     @State private var edited: UIImage?
+    @State private var isPicking = false
+    /// Set after a tap on a spot that the eyedropper cannot use.
+    @State private var pickedInVain = false
 
     init(projectID: String, first: String) {
         self.projectID = projectID
@@ -31,19 +34,33 @@ struct PhotoPager: View {
         .toolbar {
             Button("Share", systemImage: "square.and.arrow.up") { if let photo { model.share([photo]) } }
                 .disabled(photo == nil || edits != nil || model.preparing != nil)
-            Button(edits == nil ? "Edit" : "Done") { edits = edits == nil ? photo?.edits : nil }
+            Button(edits == nil ? "Edit" : "Done") {
+                if edits == nil, let photo, let raw = photo.raw {
+                    model.beforeEditing = (raw, photo.edits)
+                    edits = photo.edits
+                } else {
+                    model.beforeEditing = nil
+                    edits = nil
+                }
+            }
                 .disabled(photo?.raw == nil)
             Toggle("Show camera JPEG", systemImage: "camera", isOn: $showsCamera)
                 .disabled(photo?.raw == nil || photo?.jpeg == nil)
         }
         .safeAreaInset(edge: .bottom) {
             if let edits, let raw = photo?.raw {
-                EditPanel(edits: Binding { self.edits ?? edits } set: { self.edits = $0 }) { model.save($0, ofRAW: raw) }
+                EditPanel(edits: Binding { self.edits ?? edits } set: { self.edits = $0 }, isPicking: $isPicking) {
+                    model.save($0, ofRAW: raw)
+                }
             }
         }
         .task(id: edits) { await showEdits() }
+        .onChange(of: isPicking) { if !isPicking { pickedInVain = false } }
         // Nothing may hold up the sliders.
-        .onChange(of: edits == nil) { if edits == nil { model.matchAll(in: projectID) } else { model.pauseMatching() } }
+        .onChange(of: edits == nil) {
+            isPicking = false
+            if edits == nil { model.matchAll(in: projectID) } else { model.pauseMatching() }
+        }
         .task(id: model.revision) {
             guard let library = model.library else { return }
             let id = projectID
@@ -63,8 +80,28 @@ struct PhotoPager: View {
             if self.edits != nil { edited = UIImage(cgImage: image) }
         } catch is CancellationError {
         } catch {
+            model.beforeEditing = nil
             self.edits = nil
             model.error = "This photo cannot be edited. \(reason(error))"
+        }
+    }
+
+    private func neutralize(_ spot: CGPoint) {
+        isPicking = false
+        guard let edits, let photo, let raw = photo.raw, let library = model.library else { return }
+        Task {
+            do {
+                let balanced = try await Matcher.shared.neutralize(spot, raw, matchedTo: photo.jpeg, edits: edits, in: library)
+                // Not if a slider was moved or editing ended meanwhile.
+                guard self.edits == edits else { return }
+                guard let balanced else {
+                    pickedInVain = true
+                    isPicking = true
+                    return
+                }
+                self.edits = balanced
+                model.save(balanced, ofRAW: raw)
+            } catch { model.error = message(error) }
         }
     }
 
@@ -82,7 +119,9 @@ struct PhotoPager: View {
             LazyHStack(spacing: 0) {
                 ForEach(photos) { photo in
                     PhotoPage(photo: photo, isCurrent: photo.id == current, showsCamera: showsCamera,
-                              edited: photo.id == current ? edited : nil)
+                              edited: photo.id == current ? edited : nil,
+                              pick: isPicking && photo.id == current ? { neutralize($0) } : nil,
+                              pickedInVain: pickedInVain)
                         .containerRelativeFrame([.horizontal, .vertical])
                 }
             }
@@ -102,6 +141,9 @@ private struct PhotoPage: View {
     let showsCamera: Bool
     /// The newest state while editing.
     let edited: UIImage?
+    /// Takes the spot that is tapped, from 0 to 1. Nil while none is looked for.
+    let pick: ((CGPoint) -> Void)?
+    let pickedInVain: Bool
     @State private var camera: UIImage?
     @State private var developed: UIImage?
     @State private var problem: String?
@@ -115,6 +157,7 @@ private struct PhotoPage: View {
 
     private var caption: String {
         if photo.raw == nil { return "JPEG only" }
+        if pick != nil { return pickedInVain ? "Already neutral or too bright · tap another spot" : "Tap something white or gray" }
         if let problem { return problem }
         if comparing, developed != nil { return "Camera JPEG" }
         let suffix = photo.edits == Edits() ? "" : ", edited"
@@ -125,7 +168,15 @@ private struct PhotoPage: View {
     var body: some View {
         ZStack {
             if let image = comparing ? camera : edited ?? developed ?? camera {
-                Image(uiImage: image).resizable().scaledToFit()
+                Image(uiImage: image).resizable().scaledToFit().overlay {
+                    if let pick {
+                        GeometryReader { area in
+                            Color.clear.contentShape(.rect).onTapGesture {
+                                pick(CGPoint(x: $0.x / area.size.width, y: $0.y / area.size.height))
+                            }
+                        }
+                    }
+                }
             } else if problem == nil {
                 ProgressView()
             }

@@ -36,7 +36,14 @@ final class AppModel {
     /// Set while photos are prepared for sharing.
     var preparing: (done: Int, total: Int)?
     var sharedFiles: SharedFiles?
-    var path: [Place] = []
+    var path: [Place] = [] {
+        didSet {
+            // Going back from a photo without tapping Done undoes its latest changes.
+            guard path.count < oldValue.count, let before = beforeEditing else { return }
+            beforeEditing = nil
+            store(before.edits, ofRAW: before.raw)
+        }
+    }
     var showsImport = false
     var error: String?
 
@@ -44,6 +51,8 @@ final class AppModel {
     @ObservationIgnored private var source: (any PhotoSource)?
     @ObservationIgnored private var matchWork: Task<Void, Never>?
     @ObservationIgnored var shareWork: Task<Void, Never>?
+    /// The photo that is being edited, as it was before. Nil while not editing.
+    @ObservationIgnored var beforeEditing: (raw: Asset, edits: Edits)?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
 
@@ -142,7 +151,14 @@ final class AppModel {
 
     // MARK: Edits
 
+    /// Saves every change right away, so that nothing is lost if the app is closed.
     func save(_ edits: Edits, ofRAW raw: Asset) {
+        // The eyedropper may finish after the photo was left.
+        guard beforeEditing?.raw == raw else { return }
+        store(edits, ofRAW: raw)
+    }
+
+    private func store(_ edits: Edits, ofRAW raw: Asset) {
         guard let library else { return }
         // One after the other, so that the last change wins.
         saving = Task { [previous = saving] in
@@ -208,6 +224,8 @@ final class AppModel {
             var succeeded = false
             do {
                 let id = if let projectID { projectID } else { try await offMain { try library.createProject(newName).id } }
+                // This leaves an open photo too, but nobody went back.
+                beforeEditing = nil
                 path = [.project(id)]
                 let importer = Importer(library: library, source: source) { SHA256Hasher() }
                 let result = try await importer.run(review.new, into: id) { progress in

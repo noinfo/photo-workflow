@@ -117,7 +117,7 @@ These are tie-breakers for design and engineering decisions.
 - Minimal first-run permissions/import guidance (not marketing onboarding).
 - RAW+JPEG pairing with confidence and manual fix.
 - Per-image match (one tap and batch), match strength, quality indicator.
-- Basic RAW edits: exposure, WB, highlights, shadows, whites, blacks, contrast, saturation, crop/rotate/straighten/flip with rule-of-thirds and Fibonacci-spiral guides.
+- Basic RAW edits: exposure, WB, highlights, shadows, whites, blacks, contrast, clarity, saturation, crop/rotate/straighten/flip with rule-of-thirds and Fibonacci-spiral guides.
 - Non-destructive edits, autosave, undo/redo.
 - Full-resolution export (JPEG/HEIF).
 - Event share preset: longest edge, quality, watermark optional, GPS strip, share sheet.
@@ -128,7 +128,7 @@ These are tie-breakers for design and engineering decisions.
 
 - Recipe library: import `.cube` LUTs, camera/recipe notes, multi-pair calibration.
 - Copy/paste/sync adjustments across a selection.
-- HSL/color mixer, clarity/texture, sharpening/noise reduction.
+- HSL/color mixer, texture, sharpening/noise reduction.
 - Shared Album export, custom filename patterns.
 - iCloud sync of edits/recipes (not originals).
 - Better iPad layout: sidebar, keyboard shortcuts, multi-window.

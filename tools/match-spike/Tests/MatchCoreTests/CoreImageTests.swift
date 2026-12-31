@@ -70,7 +70,7 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(try distance(unedited, average(finished)) < 0.01)
     let darker = try average(photo.image(exposure: -1))
     #expect(darker.max() < unedited.min())
-    let warmer = try average(photo.image(warmth: 60))
+    let warmer = try average(photo.image(warmth: 36))
     #expect(warmer.x / warmer.z > 1.05 * unedited.x / unedited.z)
     let magenta = try average(photo.image(tint: 60))
     #expect((magenta.x + magenta.z) / magenta.y > 1.03 * (unedited.x + unedited.z) / unedited.y)
@@ -90,8 +90,58 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(lifted.dark > 0.02 && lifted.dark > lifted.bright)
     let stronger = try change(photo.image(contrast: 100)), flatter = try change(photo.image(contrast: -100))
     #expect(stronger.bright - stronger.dark > 0.02 && flatter.bright - flatter.dark < -0.02)
+    // The eyedropper, on the place that is closest to gray anyway, after both sliders were moved.
+    func cast(_ image: CIImage, _ i: Int) throws -> Float {
+        let color = try pixels(image, width: 48, height: 32, context: context).color(i % 48, i / 48)
+        return color.max() - color.min()
+    }
+    let gray = try #require((0..<(48 * 32)).min { a, b in
+        let (a, b) = (before.color(a % 48, a / 48), before.color(b % 48, b / 48))
+        return a.max() - a.min() < b.max() - b.min()
+    })
+    let result = try photo.whiteBalance(
+        at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 9, tint: -20, context: context
+    ) { try photo.image(exposure: -$2, contrast: 20, warmth: $0, tint: $1) }
+    let balanced = try #require(result.found, "\(result.trace)")
+    let shifted = try cast(photo.image(contrast: 20, warmth: 9, tint: -20), gray)
+    #expect(try cast(photo.image(contrast: 20, warmth: balanced.warmth, tint: balanced.tint), gray) < shifted / 3)
     // Going back is exact, because nothing builds on the earlier edits.
     #expect(try distance(average(photo.image()), unedited) < 0.002)
+}
+
+/// A lamp, of which the camera has only balanced out a part. Needs more than the decoder can do.
+@Test func theEyedropperReachesWarmLight() throws {
+    let context = CIContext(), folder = FileManager.default.temporaryDirectory
+    let lamp = [1.7, 1, 0.4], warmer = [1.7 * 1.26, 0.7, 0.4 * 0.25]
+    func photo(_ light: [Double], _ asShot: [Double]) throws -> EditablePhoto {
+        let url = folder.appending(path: "\(UUID()).dng")
+        try sampleDNG(width: 960, height: 640, light: light, asShot: asShot).write(to: url)
+        return try EditablePhoto(url, longEdge: 480, match: nil, context: context)
+    }
+    func color(_ image: CIImage, _ i: Int) throws -> SIMD3<Float> {
+        try pixels(image, width: 48, height: 32, context: context).color(i % 48, i / 48)
+    }
+    // Gray in the scene, so found in the same scene in white light.
+    let white = try pixels(photo([1, 1, 1], [1, 1, 1]).image(), width: 48, height: 32, context: context)
+    let gray = try #require((0..<(48 * 32)).min { a, b in
+        let (a, b) = (white.color(a % 48, a / 48), white.color(b % 48, b / 48))
+        return a.max() - a.min() < b.max() - b.min()
+    })
+    let warm = try photo(warmer, lamp), before = try color(warm.image(), gray)
+    func balance(_ exposure: Double) throws -> (warmth: Double, tint: Double) {
+        let result = try warm.whiteBalance(
+            at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 0, tint: 0, context: context
+        ) { try warm.image(exposure: exposure - $2, warmth: $0, tint: $1) }
+        return try #require(result.found, "\(result.trace)")
+    }
+    let found = try balance(0)
+    let after = try color(warm.image(warmth: found.warmth, tint: found.tint), gray)
+    #expect(before.x - before.z > 0.1)
+    #expect(after.max() - after.min() < 0.03, "\(found) from \(warm.temperature) K: \(before) to \(after)")
+    // So bright that it is plain white in the photo. The RAW still has the color.
+    let burned = try color(warm.image(exposure: 5), gray), fromWhite = try balance(5)
+    #expect(burned.min() > 0.95)
+    #expect(abs(fromWhite.warmth - found.warmth) < 10 && abs(fromWhite.tint - found.tint) < 15, "\(fromWhite), not \(found)")
 }
 
 /// However far the sliders go, brighter must stay brighter, give or take half a step of 8 bits. Otherwise skies get dark rings around the sun.
@@ -101,22 +151,28 @@ func ciImage(_ image: PixelImage) -> CIImage {
         let value = UInt8(i % width)
         return [value, value, value, 255]
     }))
-    func check(_ image: CIImage, _ name: String) throws {
+    func check(_ image: CIImage, _ name: String, _ context: CIContext) throws {
         let out = try floatPixels(image, width: width, height: 4, context: context)
         let light = out.planes[0].values
         for x in 1..<width { #expect(light[width + x] >= light[width + x - 1] - 0.002, "\(name) at \(x)") }
     }
+    // The first render of a context once came out wrong, in one of three runs.
+    let dark = ramp.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -highlightStops])
+    for round in 0..<20 {
+        try check(toned(ramp, darker: dark, highlights: -100, shadows: 0), "round \(round)", CIContext())
+    }
     for amount in [-100.0, -50, 50, 100] {
         let darker = ramp.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: min(0, amount / 100 * highlightStops)])
-        try check(toned(ramp, darker: darker, highlights: amount, shadows: 0), "highlights \(amount)")
-        try check(toned(ramp, darker: ramp, highlights: 0, shadows: amount), "shadows \(amount)")
-        try check(toned(ramp, darker: darker, highlights: amount, shadows: -amount), "both \(amount)")
-        try check(contrasted(ramp, amount), "contrast \(amount)")
+        try check(toned(ramp, darker: darker, highlights: amount, shadows: 0), "highlights \(amount)", context)
+        try check(toned(ramp, darker: ramp, highlights: 0, shadows: amount), "shadows \(amount)", context)
+        try check(toned(ramp, darker: darker, highlights: amount, shadows: -amount), "both \(amount)", context)
+        try check(contrasted(ramp, amount), "contrast \(amount)", context)
+        try check(clarified(ramp, amount), "clarity \(amount)", context)
     }
 }
 
 /// Clouds must not turn into a flat gray.
-@Test func darkerHighlightsKeepFineDetail() throws {
+@Test func fineDetailFollowsTheSliders() throws {
     let context = CIContext(), width = 256
     let stripes = ciImage(PixelImage(width: width, height: 64, rgba: (0..<(width * 64)).flatMap { i -> [UInt8] in
         let value: UInt8 = (i % width / 6) % 2 == 0 ? 215 : 200
@@ -130,6 +186,9 @@ func ciImage(_ image: PixelImage) -> CIImage {
     let darker = stripes.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -highlightStops])
     let after = try contrast(toned(stripes, darker: darker, highlights: -100, shadows: 0))
     #expect(try after > 0.4 * contrast(stripes))
+    // The same stripes show what clarity does.
+    #expect(try contrast(clarified(stripes, 100)) > 1.4 * contrast(stripes))
+    #expect(try contrast(clarified(stripes, -100)) < 0.7 * contrast(stripes))
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {
