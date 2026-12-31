@@ -99,11 +99,14 @@ public final class EditablePhoto {
             func mean(_ plane: Plane) -> Double { Double(plane.values.reduce(0, +)) / Double(plane.values.count) }
             let light = mean(pixels.planes[0]), blue = mean(pixels.planes[1]), red = mean(pixels.planes[2])
             let green = -(Double(FloatImage.red) * red + Double(FloatImage.blue) * blue) / Double(FloatImage.green)
-            return (SIMD2(blue, red), light + max(red, green, blue))
+            let brightest = light + max(red, green, blue)
+            // Relative, or dark would count as gray.
+            return (SIMD2(blue, red) / max(brightest, 0.05), brightest)
         }
         func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(3)).locale(Locale(identifier: "en"))) }
-        // What is burned out in the photo looks white in any light. The RAW often still knows its color.
-        let start = SIMD2(warmth, tint), burnedOut = 0.95
+        // What is burned out in the photo looks white in any light, and close to that all colors look pale. The RAW often
+        // still knows them.
+        let start = SIMD2(warmth, tint), burnedOut = 0.85
         var closest: SIMD2<Double>?, trace: [String] = []
         for darker in 0...8 {
             let before = try color(start, Double(darker))
@@ -115,11 +118,11 @@ public final class EditablePhoto {
             guard let found else { continue }
             trace.append("closest \(found.place.x) \(found.place.y) with \(text(found.cast))")
             if found.place != start {
-                if found.cast < 2 * neutralEnough { return ((found.place.x, found.place.y), trace.joined(separator: ", ")) }
+                if found.cast < neutralEnough { return ((found.place.x, found.place.y), trace.joined(separator: ", ")) }
                 closest = closest ?? found.place
             }
             // Some looks end below full white, so a light spot that does not react can be burned out too.
-            guard before.brightest > 0.8 else { break }
+            guard before.brightest > 0.7 else { break }
         }
         return (closest.map { ($0.x, $0.y) }, trace.joined(separator: ", "))
     }
