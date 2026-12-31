@@ -34,7 +34,15 @@ struct PhotoPager: View {
         .toolbar {
             Button("Share", systemImage: "square.and.arrow.up") { if let photo { model.share([photo]) } }
                 .disabled(photo == nil || edits != nil || model.preparing != nil)
-            Button(edits == nil ? "Edit" : "Done") { edits = edits == nil ? photo?.edits : nil }
+            Button(edits == nil ? "Edit" : "Done") {
+                if edits == nil, let photo, let raw = photo.raw {
+                    model.beforeEditing = (raw, photo.edits)
+                    edits = photo.edits
+                } else {
+                    model.beforeEditing = nil
+                    edits = nil
+                }
+            }
                 .disabled(photo?.raw == nil)
             Toggle("Show camera JPEG", systemImage: "camera", isOn: $showsCamera)
                 .disabled(photo?.raw == nil || photo?.jpeg == nil)
@@ -72,6 +80,7 @@ struct PhotoPager: View {
             if self.edits != nil { edited = UIImage(cgImage: image) }
         } catch is CancellationError {
         } catch {
+            model.beforeEditing = nil
             self.edits = nil
             model.error = "This photo cannot be edited. \(reason(error))"
         }
