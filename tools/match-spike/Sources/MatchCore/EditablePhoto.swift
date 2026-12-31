@@ -104,8 +104,7 @@ public final class EditablePhoto {
         let source = center + (match?.fit.alignment.offset((center - half) / unit) ?? .zero) * unit
         let area = CGRect(x: start(source.x, width), y: height - side - start(source.y, height), width: side, height: side)
         let gain = match?.map.cropped(x: start(center.x, width), y: start(center.y, height), width: side, height: side)
-        // The match is put on here and not on the GPU: asked for only a piece of the photo, Core Image can forget an
-        // input of the kernel "matched", which crashes the app under Metal's checks.
+        // Tries many settings, so the GPU only develops the spot, and the match is put on here.
         func color(_ place: SIMD2<Double>, _ darker: Double) throws -> (cast: SIMD2<Double>, brightest: Double) {
             var image = try rawImage(exposure: exposure - darker, warmth: place.x, tint: place.y)
             if let match { image = applying(match.fit.lut, to: image) }
@@ -220,9 +219,11 @@ func matched(_ cube: CIImage, _ alignment: Alignment, gain: CIImage) throws -> C
 }
 
 /// Compiled when first used, because Swift packages cannot build Core Image kernels.
+/// Each kernel is compiled on its own. Core Image cannot always tell kernels from the same text apart, and then runs one
+/// with the inputs of another: the colors are wrong, or Metal's checks stop the app.
 /// 0.004 is `GainMap.floor`. The alignment counts y from the top, Core Image from the bottom.
-private let kernels = Result {
-    try CIKernel.kernels(withMetalString: """
+private let kernels = Result<[CIKernel], any Error> {
+    let parts = """
         #include <CoreImage/CoreImage.h>
         using namespace metal;
 
@@ -287,7 +288,8 @@ private let kernels = Result {
             float3 color = clamp(photo.sample(photo.transform(dest.coord())).rgb, 0.0, 1.0);
             return float4(color + 0.8 * amount.x * color * (1 - color) * (2 * color - 1), 1);
         }
-        """)
+        """.components(separatedBy: "[[stitchable]]")
+    return try parts.dropFirst().flatMap { try CIKernel.kernels(withMetalString: parts[0] + "[[stitchable]]" + $0) }
 }
 
 private func kernel(_ name: String) throws -> CIKernel {

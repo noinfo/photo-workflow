@@ -66,8 +66,7 @@ actor Matcher {
         }
     }
 
-    /// Developed as a whole and then cropped, because Core Image crashed when it did both in one step. A higher quality
-    /// takes longer for a straightened photo.
+    /// A higher quality takes longer for a straightened photo.
     private func pixels(_ photo: EditablePhoto, _ edits: Edits, quality: CGInterpolationQuality) throws -> CGImage {
         let image = try photo.image(edits)
         guard let whole = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace),
