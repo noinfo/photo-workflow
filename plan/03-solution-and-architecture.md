@@ -265,12 +265,10 @@ Unique constraint on `(rawAssetID)` and `(jpegAssetID)`.
 | clarity | REAL | |
 | sharpen | REAL | |
 | noiseReduction | REAL | |
-| cropRect | TEXT (JSON) | Normalized |
-| cropAspect | TEXT | Original / 1:1 / 4:5 / 3:2 / 16:9 / free |
+| cropLeft, cropTop, cropRight, cropBottom | REAL | Insets as parts of the turned photo, 0 is the whole photo. The aspect follows from them. |
 | rotation | REAL | 0/90/180/270 degrees |
 | straighten | REAL | Degrees, −15…+15 |
-| flipH | BOOL | Horizontal flip |
-| flipV | BOOL | Vertical flip |
+| mirrored | BOOL | Horizontal flip, before turning. A vertical flip is this plus 180°. |
 | recipeID | TEXT | Nullable |
 | presetID | TEXT | Nullable |
 | updatedAt | DATE | |

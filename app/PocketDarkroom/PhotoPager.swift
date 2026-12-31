@@ -12,6 +12,10 @@ struct PhotoPager: View {
     /// Nil while not editing.
     @State private var edits: Edits?
     @State private var edited: UIImage?
+    /// The whole photo with its other edits, for cropping.
+    @State private var whole: UIImage?
+    /// Nil while not cropping.
+    @State private var cropShape: CropShape?
     @State private var isPicking = false
     /// Set after a tap on a spot that the eyedropper cannot use.
     @State private var pickedInVain = false
@@ -49,16 +53,18 @@ struct PhotoPager: View {
         }
         .safeAreaInset(edge: .bottom) {
             if let edits, let raw = photo?.raw {
-                EditPanel(edits: Binding { self.edits ?? edits } set: { self.edits = $0 }, isPicking: $isPicking) {
+                EditPanel(edits: Binding { self.edits ?? edits } set: { self.edits = $0 }, isPicking: $isPicking,
+                          cropShape: $cropShape, photoAspect: aspect) {
                     model.save($0, ofRAW: raw)
                 }
             }
         }
-        .task(id: edits) { await showEdits() }
+        .task(id: shown) { await showEdits() }
         .onChange(of: isPicking) { if !isPicking { pickedInVain = false } }
         // Nothing may hold up the sliders.
         .onChange(of: edits == nil) {
             isPicking = false
+            cropShape = nil
             if edits == nil { model.matchAll(in: projectID) } else { model.pauseMatching() }
         }
         .task(id: model.revision) {
@@ -69,15 +75,28 @@ struct PhotoPager: View {
         .task(id: [current, "\(photos.isEmpty)", "\(edits == nil)"]) { await prepareNext() }
     }
 
+    private var aspect: Double { photo?.fullAspect ?? 1.5 }
+
+    private struct Shown: Equatable { let edits: Edits, isWhole: Bool }
+
+    /// What to develop while editing. Dragging the crop does not change it.
+    private var shown: Shown? {
+        guard var edits else { return nil }
+        if cropShape != nil { edits.crop = Crop() }
+        return Shown(edits: edits, isWhole: cropShape != nil)
+    }
+
     private func showEdits() async {
-        guard let edits, let photo, let raw = photo.raw, let library = model.library else {
+        guard let shown, let photo, let raw = photo.raw, let library = model.library else {
             edited = nil
+            whole = nil
             return
         }
         do {
-            let image = try await Matcher.shared.show(raw, matchedTo: photo.jpeg, edits: edits, in: library)
+            let image = try await Matcher.shared.show(raw, matchedTo: photo.jpeg, edits: shown.edits, in: library)
             // Also if the slider has moved on, or nothing would change until it rests.
-            if self.edits != nil { edited = UIImage(cgImage: image) }
+            guard edits != nil, (cropShape != nil) == shown.isWhole else { return }
+            if shown.isWhole { whole = UIImage(cgImage: image) } else { (edited, whole) = (UIImage(cgImage: image), nil) }
         } catch is CancellationError {
         } catch {
             model.beforeEditing = nil
@@ -131,6 +150,14 @@ struct PhotoPager: View {
         .scrollPosition(id: $current)
         .scrollDisabled(edits != nil)
         .scrollIndicators(.hidden)
+        .overlay {
+            if let whole, let edits, let raw = photo?.raw {
+                CropView(
+                    image: whole, crop: Binding { self.edits?.crop ?? edits.crop } set: { self.edits?.crop = $0 },
+                    keepsShape: cropShape != .free, photoAspect: aspect
+                ) { if let edits = self.edits { model.save(edits, ofRAW: raw) } }
+            }
+        }
     }
 }
 
@@ -145,6 +172,7 @@ private struct PhotoPage: View {
     let pick: ((CGPoint) -> Void)?
     let pickedInVain: Bool
     @State private var camera: UIImage?
+    @State private var cameraCrop: Crop?
     @State private var developed: UIImage?
     @State private var problem: String?
     @State private var isHolding = false
@@ -209,11 +237,13 @@ private struct PhotoPage: View {
     private func load() async {
         guard let library = model.library else { return }
         problem = nil
-        if camera == nil, let jpeg = photo.jpeg {
+        // Cropped like the RAW, so that the two can be compared.
+        let crop = photo.edits.crop
+        if camera == nil || cameraCrop != crop, let jpeg = photo.jpeg {
             let file = library.original(jpeg)
-            let image = try? await offMain { picture(file) }
+            let image = try? await offMain { picture(file, crop) }
             guard !Task.isCancelled else { return }
-            camera = image
+            (camera, cameraCrop) = (image, crop)
             if image == nil { problem = "The JPEG could not be opened." }
         }
         guard let raw = photo.raw else { return }
@@ -259,10 +289,10 @@ private struct HoldGesture: UIGestureRecognizerRepresentable {
 }
 
 /// Reads an image at preview size, ready to show.
-private func picture(_ url: URL) -> UIImage? {
+private func picture(_ url: URL, _ crop: Crop = Crop()) -> UIImage? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     return CGImageSourceCreateThumbnailAtIndex(source, 0, [
         kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceThumbnailMaxPixelSize: Matcher.longEdge, kCGImageSourceShouldCacheImmediately: true,
-    ] as CFDictionary).map { UIImage(cgImage: $0) }
+    ] as CFDictionary)?.cropped(crop).map { UIImage(cgImage: $0) }
 }

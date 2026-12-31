@@ -346,7 +346,10 @@ struct ImportTests {
         for name in ["DSC00001.JPG", "DSC00001.ARW"] { card.add("100MSDCF/" + name) }
         card.add("100MSDCF/DSC00002.ARW", "DSC-RX100M7A", "2026:12:28 11:00:00")
         let project = try library.createProject("P")
-        let edits = Edits(exposure: -1.35, warmth: 20, tint: -5, contrast: 12, highlights: -60, shadows: 35, clarity: 15)
+        let edits = Edits(
+            exposure: -1.35, warmth: 20, tint: -5, contrast: 12, highlights: -60, shadows: 35, clarity: 15,
+            crop: Crop(left: 0.1, top: 0.2, right: 0.3, bottom: 0.05, angle: -2.5, turns: 3, isMirrored: true)
+        )
         try await importAll(into: project)
         let raw = try #require(library.photos(in: project.id)[0].raw)
         try library.save(Edits(exposure: 1), ofRAW: raw)
@@ -430,7 +433,8 @@ struct ImportTests {
         let project = try library.createProject("Old")
         try await importAll(into: project)
         let raw = try #require(library.photos(in: project.id)[0].raw)
-        for column in ["contrast", "highlights", "shadows", "clarity"] { try library.database.run("ALTER TABLE edits DROP COLUMN \(column)") }
+        let newer = ["contrast", "highlights", "shadows", "clarity", "cropLeft", "cropTop", "cropRight", "cropBottom", "straighten", "turns", "mirrored"]
+        for column in newer { try library.database.run("ALTER TABLE edits DROP COLUMN \(column)") }
         try library.database.run("INSERT INTO edits (assetID, exposure, warmth, tint) VALUES (?, 0.5, 10, -3)", [raw.id])
         try library.database.run("PRAGMA user_version = 3")
         // Temperature and tint had shorter sliders then, so the same look has smaller numbers now.

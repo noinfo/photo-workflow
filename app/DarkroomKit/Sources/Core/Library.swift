@@ -56,10 +56,11 @@ public struct Edits: Hashable, Sendable {
     public var highlights = 0.0
     public var shadows = 0.0
     public var clarity = 0.0
+    public var crop = Crop()
 
     public init(
         exposure: Double = 0, warmth: Double = 0, tint: Double = 0,
-        contrast: Double = 0, highlights: Double = 0, shadows: Double = 0, clarity: Double = 0
+        contrast: Double = 0, highlights: Double = 0, shadows: Double = 0, clarity: Double = 0, crop: Crop = Crop()
     ) {
         self.exposure = exposure
         self.warmth = warmth
@@ -68,10 +69,11 @@ public struct Edits: Hashable, Sendable {
         self.highlights = highlights
         self.shadows = shadows
         self.clarity = clarity
+        self.crop = crop
     }
 
     /// In the order of the database columns.
-    var values: [Double] { [exposure, warmth, tint, contrast, highlights, shadows, clarity] }
+    var values: [Double] { [exposure, warmth, tint, contrast, highlights, shadows, clarity] + crop.values }
 }
 
 /// What the user sees as one photo: a RAW, a JPEG, or both.
@@ -81,8 +83,11 @@ public struct Photo: Identifiable, Hashable, Sendable {
     public let jpeg: Asset?
     public let confidence: Confidence
     public let edits: Edits
-    /// Width divided by height as the photo is held, nil until measured.
-    public let aspect: Double?
+    /// Width divided by height as the camera was held, nil until measured.
+    public let fullAspect: Double?
+
+    /// The same after cropping.
+    public var aspect: Double? { fullAspect.map { edits.crop.aspect(photo: $0) } }
 
     public var captureDate: Date? { jpeg?.captureDate ?? raw?.captureDate }
     public var name: String { stem((jpeg ?? raw)?.fileName ?? "") }
@@ -150,6 +155,8 @@ public final class Library: Sendable {
         """,
         // And temperature once more, from 300 to 500 mired.
         "UPDATE edits SET warmth = warmth * 0.6",
+        ["cropLeft", "cropTop", "cropRight", "cropBottom", "straighten", "turns", "mirrored"]
+            .map { "ALTER TABLE edits ADD COLUMN \($0) REAL NOT NULL DEFAULT 0" }.joined(separator: ";"),
     ]
 
     private func migrate() throws {
@@ -187,7 +194,7 @@ public final class Library: Sendable {
     /// The developed RAW. Named after both files, so a JPEG that arrives later gives a new one. Raise the number
     /// at the end when the match gets better, or the one after "v" when a slider works differently, or old results stay.
     public func preview(ofRAW raw: Asset, matchedTo jpeg: Asset?, edits: Edits = Edits()) -> URL {
-        let edited = edits == Edits() ? "" : "-edit_v4" + edits.values.map { "_\($0)" }.joined()
+        let edited = edits == Edits() ? "" : "-edit_v5" + edits.values.map { "_\($0)" }.joined()
         return folder(ofProject: raw.projectID).appendingPathComponent("Proxies", isDirectory: true)
             .appendingPathComponent("\(raw.id)-\(jpeg?.id ?? "none")-2\(edited).jpg")
     }
@@ -275,6 +282,7 @@ public final class Library: Sendable {
         return try database.rows("""
             SELECT pairs.id, pairs.confidence, \(Self.columns("raw")), \(Self.columns("jpeg")),
                 edits.exposure, edits.warmth, edits.tint, edits.contrast, edits.highlights, edits.shadows, edits.clarity,
+                edits.cropLeft, edits.cropTop, edits.cropRight, edits.cropBottom, edits.straighten, edits.turns, edits.mirrored,
                 COALESCE(jpeg.aspect, raw.aspect, 0) FROM pairs
             LEFT JOIN assets raw ON raw.id = pairs.rawAssetID LEFT JOIN assets jpeg ON jpeg.id = pairs.jpegAssetID
             LEFT JOIN edits ON edits.assetID = pairs.rawAssetID
@@ -287,9 +295,13 @@ public final class Library: Sendable {
                   edits: Edits(
                       exposure: $0.double(edits), warmth: $0.double(edits + 1), tint: $0.double(edits + 2),
                       contrast: $0.double(edits + 3), highlights: $0.double(edits + 4), shadows: $0.double(edits + 5),
-                      clarity: $0.double(edits + 6)
+                      clarity: $0.double(edits + 6), crop: Crop(
+                          left: $0.double(edits + 7), top: $0.double(edits + 8), right: $0.double(edits + 9),
+                          bottom: $0.double(edits + 10), angle: $0.double(edits + 11), turns: Int($0.double(edits + 12)),
+                          isMirrored: $0.double(edits + 13) > 0
+                      )
                   ),
-                  aspect: $0.double(edits + 7) > 0 ? $0.double(edits + 7) : nil)
+                  fullAspect: $0.double(edits + 14) > 0 ? $0.double(edits + 14) : nil)
         }
     }
 
@@ -299,14 +311,16 @@ public final class Library: Sendable {
 
     public func save(_ edits: Edits, ofRAW raw: Asset) throws {
         try database.run("""
-            INSERT OR REPLACE INTO edits (assetID, exposure, warmth, tint, contrast, highlights, shadows, clarity)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO edits (
+                assetID, exposure, warmth, tint, contrast, highlights, shadows, clarity,
+                cropLeft, cropTop, cropRight, cropBottom, straighten, turns, mirrored
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, [raw.id] + edits.values)
     }
 
     /// Asks `measure` for the shape of each photo that has none yet, and remembers it. False if nothing was missing.
     public func measureShapes(in projectID: String, _ measure: (URL) -> Double?) throws -> Bool {
-        let assets = try photos(in: projectID).filter { $0.aspect == nil }.compactMap { $0.jpeg ?? $0.raw }
+        let assets = try photos(in: projectID).filter { $0.fullAspect == nil }.compactMap { $0.jpeg ?? $0.raw }
         // The usual shape for a file that cannot be read, so that it is not tried again and again.
         let shapes = assets.map { ($0.id, measure(original($0)) ?? 1.5) }
         try database.transaction {

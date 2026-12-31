@@ -42,8 +42,12 @@ actor Matcher {
             if edits == Edits() {
                 try match(raw, to: jpeg, in: library)
             } else {
-                let image = try editable(raw, matchedTo: jpeg, in: library).image(edits)
-                try write(image, to: target, quality: 0.95, with: editContext)
+                let photo = try editable(raw, matchedTo: jpeg, in: library)
+                if edits.crop == Crop() {
+                    try write(photo.image(edits), to: target, quality: 0.95, with: editContext)
+                } else {
+                    try save(jpegData(pixels(photo, edits, quality: .high)), to: target)
+                }
                 try library.removeEditedPreviews(ofRAW: raw, except: target)
             }
         }
@@ -58,26 +62,29 @@ actor Matcher {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)") }
-            let image = try photo.image(edits)
-            guard let pixels = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            return pixels
+            return try pixels(photo, edits, quality: .low)
         }
     }
 
+    /// A higher quality takes longer for a straightened photo.
+    private func pixels(_ photo: EditablePhoto, _ edits: Edits, quality: CGInterpolationQuality) throws -> CGImage {
+        let image = try photo.image(edits)
+        guard let whole = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace),
+              let cropped = whole.cropped(edits.crop, quality: quality)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        return cropped
+    }
+
     /// The edits with the white balance that makes this spot gray, nil if the spot has no color cast to remove.
-    /// `spot` goes from 0 to 1, from the top left.
+    /// `spot` is a place in the cropped photo, from 0 to 1, from the top left.
     func neutralize(_ spot: CGPoint, _ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> Edits? {
         try autoreleasepool {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             var edits = edits
-            let (found, trace) = try photo.whiteBalance(at: spot, warmth: edits.warmth, tint: edits.tint, context: editContext) {
-                var tried = edits
-                (tried.warmth, tried.tint) = ($0, $1)
-                tried.exposure -= $2
-                return try photo.image(tried)
-            }
+            let spot = edits.crop.photoPoint(spot, photo: photo.aspect)
+            let (found, trace) = try photo.whiteBalance(
+                at: spot, exposure: edits.exposure, warmth: edits.warmth, tint: edits.tint, context: editContext
+            )
             logger.info("\(raw.fileName, privacy: .public): eyedropper \(trace, privacy: .public)")
             guard let found else { return nil }
             (edits.warmth, edits.tint) = (found.warmth, found.tint)
@@ -126,6 +133,20 @@ actor Matcher {
         guard let data = context.jpegRepresentation(of: image, colorSpace: matchSpace, options: [key: quality]) else {
             throw CocoaError(.fileWriteUnknown)
         }
+        try save(data, to: url)
+    }
+
+    private func jpegData(_ image: CGImage) throws -> Data {
+        let data = NSMutableData()
+        guard let file = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+        guard CGImageDestinationFinalize(file) else { throw CocoaError(.fileWriteUnknown) }
+        return data as Data
+    }
+
+    private func save(_ data: Data, to url: URL) throws {
         guard Self.screenChanges.load(ordering: .relaxed) == changesAtStart else { throw CancellationError() }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
@@ -145,6 +166,7 @@ actor Matcher {
 }
 
 private extension EditablePhoto {
+    /// Not cropped.
     func image(_ edits: Edits) throws -> CIImage {
         try image(
             exposure: edits.exposure, contrast: edits.contrast, highlights: edits.highlights, shadows: edits.shadows,

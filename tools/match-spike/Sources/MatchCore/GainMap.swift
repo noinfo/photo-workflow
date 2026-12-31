@@ -27,6 +27,16 @@ public struct GainMap: Sendable {
         }
     }
 
+    private init(width: Int, height: Int, gains: [SIMD3<Float>]) {
+        (self.width, self.height, self.gains) = (width, height, gains)
+    }
+
+    /// `y` counts from the top.
+    func cropped(x: Int, y: Int, width: Int, height: Int) -> GainMap {
+        let gains = (y..<(y + height)).flatMap { row in self.gains[(row * self.width + x)..<(row * self.width + x + width)] }
+        return GainMap(width: width, height: height, gains: gains)
+    }
+
     /// `cube` is the edited photo after the same color cube, at the same size.
     public func apply(to cube: FloatImage) -> FloatImage {
         precondition(cube.width == width && cube.height == height)
