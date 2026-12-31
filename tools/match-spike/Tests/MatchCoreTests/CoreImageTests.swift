@@ -91,7 +91,9 @@ func ciImage(_ image: PixelImage) -> CIImage {
     let stronger = try change(photo.image(contrast: 100)), flatter = try change(photo.image(contrast: -100))
     #expect(stronger.bright - stronger.dark > 0.02 && flatter.bright - flatter.dark < -0.02)
     // At full size it is the same photo, with more to see.
-    let full = try photo.enlarged()
+    let plain = try photo.enlarged(camera: nil, context: context).image()
+    // With itself as the camera JPEG, all has to stay as it is.
+    let full = try photo.enlarged(camera: plain, context: context)
     #expect(try full.image().extent.size == CGSize(width: 960, height: 640))
     for edited in [try (photo.image(), full.image()), try (photo.image(exposure: -1, highlights: -60, shadows: 60, warmth: 20, clarity: 50),
                                                          full.image(exposure: -1, highlights: -60, shadows: 60, warmth: 20, clarity: 50))] {
@@ -200,6 +202,24 @@ func ciImage(_ image: PixelImage) -> CIImage {
     // The same stripes show what clarity does.
     #expect(try contrast(clarified(stripes, 100)) > 1.4 * contrast(stripes))
     #expect(try contrast(clarified(stripes, -100)) < 0.7 * contrast(stripes))
+}
+
+@Test func gpuTakesOutNoiseLikeTheCPU() throws {
+    let context = CIContext(), clean = testImage()
+    var random = SplitMix64(state: 5), rgba = clean.rgba
+    for i in rgba.indices where i % 4 != 3 { rgba[i] = UInt8(min(max(Int(rgba[i]) + Int.random(in: -12...12, using: &random), 0), 255)) }
+    let noisy = PixelImage(width: clean.width, height: clean.height, rgba: rgba), source = FloatImage(noisy)
+    let transfer = DetailTransfer(pieces: [(source, FloatImage(clean))])
+    let wanted = PixelImage(transfer.apply(to: source)), photo = ciImage(noisy)
+    let factors = try transfer.factors(for: photo, times: CIImage(color: .white).cropped(to: photo.extent))
+    let out = try pixels(matched(photo, Alignment(), gain: factors), width: clean.width, height: clean.height, context: context)
+    func off(_ a: PixelImage, _ b: PixelImage) -> Float {
+        var sum: Float = 0
+        for y in 0..<a.height { for x in 0..<a.width { sum += distance(a.color(x, y), b.color(x, y)) } }
+        return sum / Float(a.width * a.height)
+    }
+    // Much closer to the CPU than what it changes.
+    #expect(off(out, wanted) < 0.1 * off(noisy, wanted), "\(off(out, wanted)) of \(off(noisy, wanted))")
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {

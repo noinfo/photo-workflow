@@ -1,5 +1,6 @@
 #if canImport(CoreImage)
 import CoreImage
+import CoreVideo
 import Foundation
 
 /// A photo opened for editing: every change develops the RAW again and puts the match on top.
@@ -15,6 +16,8 @@ public final class EditablePhoto {
     /// How much warmer the light is than the decoder can balance out, in mired.
     private var warmerLight: Float = 0
     private var match: (fit: MatchFit, map: GainMap, gain: CIImage)?
+    /// Only for an enlarged one: the photo it was made from.
+    private var small: EditablePhoto?
 
     /// `fit` and `finished`, the image from `matchedImage`, are nil for a RAW without a JPEG.
     public init(_ url: URL, longEdge: Int, match: (fit: MatchFit, finished: CIImage)?, context: CIContext) throws {
@@ -37,18 +40,39 @@ public final class EditablePhoto {
 
     /// The same photo with all pixels of the RAW, to look at a part of it or to export it. Not for the eyedropper.
     ///
-    /// The match still comes from the small one. What it knows of the finest detail is what the RAW itself has.
-    public func enlarged() throws -> EditablePhoto { try EditablePhoto(enlarging: self) }
+    /// The colors still come from the small one. `camera` is the camera JPEG at full size: noise and fine detail are
+    /// brought to its level. Without it, or if it is smaller than the RAW, they stay as they are in the RAW.
+    public func enlarged(camera: CIImage?, context: CIContext) throws -> EditablePhoto {
+        try EditablePhoto(enlarging: self, camera: camera, context: context)
+    }
 
-    private init(enlarging small: EditablePhoto) throws {
+    private init(enlarging small: EditablePhoto, camera: CIImage?, context: CIContext) throws {
+        self.small = small
         url = small.url
         filter = try neutralFilter(url)
         (exposure, temperature, tint) = (small.exposure, small.temperature, small.tint)
-        let size = try MatchCore.developed(filter, url).extent.size
+        let own = try MatchCore.developed(filter, url).extent.size
+        let camera = camera.flatMap { $0.extent.width > 0.95 * own.width && $0.extent.height > 0.95 * own.height ? $0 : nil }
+        // A few pixels more or less are normal. The size of the JPEG, so that both show noise equally fine.
+        let size = camera?.extent.size ?? own
         (width, height) = (Int(size.width), Int(size.height))
         guard let match = small.match else { return }
         let scale = CGAffineTransform(scaleX: size.width / CGFloat(small.width), y: size.height / CGFloat(small.height))
-        self.match = (match.fit, match.map, match.gain.clampedToExtent().transformed(by: scale).cropped(to: bounds))
+        let gain = match.gain.clampedToExtent().transformed(by: scale).cropped(to: bounds)
+        self.match = (match.fit, match.map, gain)
+        guard let camera else { return }
+        // Measured in nine places, like in `matchedImage`, but put on as factors, so that edits cannot bring the noise back.
+        let photo = try placed(raw(), match.fit, gain: gain), w = min(640, width / 6), h = min(640, height / 6)
+        var pieces: [(matched: FloatImage, jpeg: FloatImage)] = []
+        for row in 0..<3 { for column in 0..<3 {
+            let area = CGRect(x: (width - w) * column / 2, y: (height - h) * row / 2, width: w, height: h)
+            func piece(_ image: CIImage) throws -> FloatImage {
+                try floatPixels(image.cropped(to: area), width: w, height: h, context: context)
+            }
+            try pieces.append((piece(photo), piece(camera)))
+        } }
+        let factors = try DetailTransfer(pieces: pieces).factors(for: photo, times: gain)
+        self.match = (match.fit, match.map, try stored(factors, context: context))
     }
 
     /// Width divided by height.
@@ -88,19 +112,37 @@ public final class EditablePhoto {
         exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0,
         warmth: Double = 0, tint: Double = 0, clarity: Double = 0
     ) throws -> CIImage {
-        var image = try rawImage(exposure: exposure, warmth: warmth, tint: tint)
+        func steps(_ photo: EditablePhoto, guide: CIImage?) throws -> (raw: CIImage, finished: CIImage) {
+            try photo.beforeClarity(
+                exposure: exposure, contrast: contrast, highlights: highlights, shadows: shadows, warmth: warmth, tint: tint,
+                guide: guide
+            )
+        }
+        // The surroundings of a pixel are looked up in the small photo. Otherwise a zoomed-in part would need the whole
+        // RAW at full size for every change.
+        let needsGuide = highlights != 0 || shadows != 0 || clarity != 0
+        let guide = try needsGuide ? small.map { try steps($0, guide: nil) } : nil
+        let image = try steps(self, guide: guide?.raw).finished
+        return try clarity == 0 ? image : clarified(image, clarity, guide: guide?.finished)
+    }
+
+    private func beforeClarity(
+        exposure: Double, contrast: Double, highlights: Double, shadows: Double, warmth: Double, tint: Double, guide: CIImage?
+    ) throws -> (raw: CIImage, finished: CIImage) {
+        let raw = try rawImage(exposure: exposure, warmth: warmth, tint: tint)
+        var image = raw
         if highlights != 0 || shadows != 0 {
             var darker = image
             if highlights < 0 {
                 // Developed darker, because only the decoder still has what is above white.
                 filter.exposure += Float(highlights / 100 * highlightStops)
-                darker = try raw()
+                darker = try self.raw()
             }
-            image = try toned(image, darker: darker, highlights: highlights, shadows: shadows)
+            image = try toned(image, darker: darker, highlights: highlights, shadows: shadows, guide: guide)
         }
         if let match { image = try placed(image, match.fit, gain: match.gain) }
         if contrast != 0 { image = try contrasted(image, contrast) }
-        return try clarity == 0 ? image : clarified(image, clarity)
+        return (raw, image)
     }
 
     /// The warmth and tint that make a spot gray. `spot` goes from 0 to 1, from the top left, the others are what is set
@@ -164,12 +206,17 @@ let highlightStops = 2.0
 /// Highlights and shadows, blended in by how bright the surroundings of a pixel are. So fine detail keeps its
 /// contrast, and middle tones hardly move.
 /// `darker` is the same photo with the exposure for these highlights, used only when they are negative.
-func toned(_ image: CIImage, darker: CIImage, highlights: Double, shadows: Double) throws -> CIImage {
+/// `guide` is a smaller version of `image` to find the surroundings in.
+func toned(
+    _ image: CIImage, darker: CIImage, highlights: Double, shadows: Double, guide: CIImage? = nil
+) throws -> CIImage {
     let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
     let amounts = CIVector(x: highlights / 100, y: shadows / 100)
     guard let input = image.matchedFromWorkingSpace(to: linear), let darker = darker.matchedFromWorkingSpace(to: linear),
+          let guide = (guide ?? image).matchedFromWorkingSpace(to: linear),
           let output = try kernel("toned").apply(
-              extent: image.extent, roiCallback: { $1 }, arguments: [input, darker, surroundings(input, edge: 0.003), amounts]
+              extent: image.extent, roiCallback: { $1 },
+              arguments: [input, darker, surroundings(guide, edge: 0.003, for: image.extent), amounts]
           )?.matchedToWorkingSpace(from: linear)
     else { throw CocoaError(.featureUnsupported) }
     return output
@@ -179,8 +226,10 @@ func toned(_ image: CIImage, darker: CIImage, highlights: Double, shadows: Doubl
 /// filter: it smooths texture but stops at strong edges, where a plain blur would leave halos. `edge` is the variance
 /// in brightness from which something counts as one.
 ///
+/// The result is for a photo of the size `extent`, whatever size `linear` has.
+///
 /// Cropped at the end, because a kernel sometimes read the endless result of the blur at the wrong scale.
-private func surroundings(_ linear: CIImage, edge: Double) throws -> CIImage {
+private func surroundings(_ linear: CIImage, edge: Double, for extent: CGRect) throws -> CIImage {
     let size = linear.extent.size, scale = min(1, 256 / max(size.width, size.height))
     func measured(_ name: String, _ image: CIImage, _ extent: CGRect, _ more: [Any] = []) throws -> CIImage {
         guard let output = try kernel(name).apply(extent: extent, roiCallback: { $1 }, arguments: [image] + more) else {
@@ -192,8 +241,9 @@ private func surroundings(_ linear: CIImage, edge: Double) throws -> CIImage {
     let brightness = try measured("brightness", linear, linear.extent).clampedToExtent()
         .transformed(by: .init(scaleX: scale, y: scale)).applyingGaussianBlur(sigma: 5).cropped(to: small)
     return try measured("smoothing", brightness, small, [CIVector(x: edge, y: 0)]).clampedToExtent()
-        .applyingGaussianBlur(sigma: 5).transformed(by: .init(scaleX: 1 / scale, y: 1 / scale))
-        .cropped(to: linear.extent)
+        .applyingGaussianBlur(sigma: 5)
+        .transformed(by: .init(scaleX: extent.width / size.width / scale, y: extent.height / size.height / scale))
+        .cropped(to: extent)
 }
 
 /// An S-curve that keeps black, middle gray and white where they are.
@@ -207,12 +257,13 @@ func contrasted(_ image: CIImage, _ contrast: Double) throws -> CIImage {
 }
 
 /// Makes the difference between a pixel and its surroundings bigger or smaller, most of all in middle tones.
-func clarified(_ image: CIImage, _ clarity: Double) throws -> CIImage {
+func clarified(_ image: CIImage, _ clarity: Double, guide: CIImage? = nil) throws -> CIImage {
     let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
     guard let input = image.matchedFromWorkingSpace(to: linear),
+          let guide = (guide ?? image).matchedFromWorkingSpace(to: linear),
           let output = try kernel("clarified").apply(
               extent: image.extent, roiCallback: { $1 },
-              arguments: [input, surroundings(input, edge: 0.005), CIVector(x: clarity / 100, y: 0)]
+              arguments: [input, surroundings(guide, edge: 0.005, for: image.extent), CIVector(x: clarity / 100, y: 0)]
           )?.matchedToWorkingSpace(from: linear)
     else { throw CocoaError(.featureUnsupported) }
     return output
@@ -234,10 +285,61 @@ func matched(_ cube: CIImage, _ alignment: Alignment, gain: CIImage) throws -> C
     return output
 }
 
+extension DetailTransfer {
+    /// `apply` on the GPU. Returns the factors that `matched` puts on the photo instead of `gain` to get the same result.
+    /// `photo` already has `gain`.
+    func factors(for photo: CIImage, times gain: CIImage) throws -> CIImage {
+        let extent = photo.extent
+        func run(_ name: String, _ arguments: [Any], reach: CGFloat = 0) throws -> CIImage {
+            let table = CGRect(x: 0, y: 0, width: Self.bins, height: 1)
+            guard let output = try kernel(name).apply(
+                // Only the last step has a table, in the fifth place.
+                extent: extent, roiCallback: { $0 == 4 ? table : $1.insetBy(dx: -reach, dy: -reach) }, arguments: arguments
+            ) else { throw CocoaError(.featureUnsupported) }
+            return output
+        }
+        func smoothed(_ image: CIImage, _ step: Int) throws -> CIImage {
+            let step = CGFloat(step)
+            let across = try run("spline", [image.clampedToExtent(), CIVector(x: step, y: 0)], reach: 2 * step)
+            return try run("spline", [across.clampedToExtent(), CIVector(x: 0, y: step)], reach: 2 * step)
+        }
+        guard let encoded = photo.matchedFromWorkingSpace(to: matchSpace) else { throw CocoaError(.featureUnsupported) }
+        var smoother = [try run("planes", [encoded])]
+        for level in 0..<Self.levels { smoother.append(try smoothed(smoother[level], 1 << level)) }
+        var sum = smoother[Self.levels]
+        for level in 0..<Self.levels {
+            let fine = smoother[level], coarse = smoother[level + 1]
+            let power = try smoothed(smoothed(run("power", [fine, coarse]), 1 << level), 2 << level)
+            let table: [Float] = (0..<Self.bins).flatMap { bin -> [Float] in (0..<3).map { gains[$0][level][bin] } + [1] }
+            let image = CIImage(
+                bitmapData: table.withUnsafeBytes { Data($0) }, bytesPerRow: Self.bins * 16,
+                size: CGSize(width: Self.bins, height: 1), format: .RGBAf, colorSpace: nil
+            )
+            sum = try run("addBand", [sum, fine, coarse, power, image])
+        }
+        return try run("factors", [sum, encoded, gain])
+    }
+}
+
+/// Calculated once and kept, in memory that the GPU uses directly: about 160 MB for 20 megapixels.
+private func stored(_ image: CIImage, context: CIContext) throws -> CIImage {
+    var buffer: CVPixelBuffer?
+    let options: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any](), kCVPixelBufferMetalCompatibilityKey: true]
+    CVPixelBufferCreate(
+        nil, Int(image.extent.width), Int(image.extent.height), kCVPixelFormatType_64RGBAHalf, options as CFDictionary, &buffer
+    )
+    // The same space in and out, so the numbers stay as they are.
+    guard let buffer, let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else { throw MatchError.renderFailed }
+    let target = CIRenderDestination(pixelBuffer: buffer)
+    target.colorSpace = space
+    _ = try context.startTask(toRender: image, to: target).waitUntilCompleted()
+    return CIImage(cvPixelBuffer: buffer, options: [.colorSpace: space])
+}
+
 /// Compiled when first used, because Swift packages cannot build Core Image kernels.
 /// Each kernel is compiled on its own. Core Image cannot always tell kernels from the same text apart, and then runs one
 /// with the inputs of another: the colors are wrong, or Metal's checks stop the app.
-/// 0.004 is `GainMap.floor`. The alignment counts y from the top, Core Image from the bottom.
+/// 0.004 is `GainMap.floor`. The steps from "planes" on are those of `DetailTransfer.apply`. The alignment counts y from the top, Core Image from the bottom.
 private let kernels = Result<[CIKernel], any Error> {
     let parts = """
         #include <CoreImage/CoreImage.h>
@@ -245,6 +347,11 @@ private let kernels = Result<[CIKernel], any Error> {
 
         static float lightness(float3 color) {
             return pow(clamp(max(color.r, max(color.g, color.b)), 0.0, 1.0), 1 / 2.2);
+        }
+
+        static float3 decoded(float3 color) {
+            float3 c = clamp(color, 0.0, 1.0);
+            return select(pow((c + 0.055) / 1.055, float3(2.4)), c / 12.92, c <= 0.04045);
         }
 
         [[stitchable]] float4 matched(
@@ -303,6 +410,51 @@ private let kernels = Result<[CIKernel], any Error> {
         [[stitchable]] float4 contrasted(coreimage::sampler photo, float2 amount, coreimage::destination dest) {
             float3 color = clamp(photo.sample(photo.transform(dest.coord())).rgb, 0.0, 1.0);
             return float4(color + 0.8 * amount.x * color * (1 - color) * (2 * color - 1), 1);
+        }
+
+        [[stitchable]] float4 planes(coreimage::sampler photo, coreimage::destination dest) {
+            float3 color = photo.sample(photo.transform(dest.coord())).rgb;
+            float light = dot(color, float3(0.229, 0.692, 0.079));
+            return float4(light, color.b - light, color.r - light, 1);
+        }
+
+        [[stitchable]] float4 spline(coreimage::sampler image, float2 step, coreimage::destination dest) {
+            float2 place = dest.coord();
+            float3 near = image.sample(image.transform(place - step)).rgb + image.sample(image.transform(place + step)).rgb;
+            float3 far = image.sample(image.transform(place - 2 * step)).rgb + image.sample(image.transform(place + 2 * step)).rgb;
+            return float4((far + 4 * near + 6 * image.sample(image.transform(place)).rgb) / 16, 1);
+        }
+
+        [[stitchable]] float4 power(coreimage::sampler fine, coreimage::sampler coarse, coreimage::destination dest) {
+            // In levels of 8 bits, because the plain numbers are too small for half precision.
+            float3 band = fine.sample(fine.transform(dest.coord())).rgb - coarse.sample(coarse.transform(dest.coord())).rgb;
+            return float4(band * band * 255 * 255, 1);
+        }
+
+        [[stitchable]] float4 addBand(
+            coreimage::sampler sum, coreimage::sampler fine, coreimage::sampler coarse, coreimage::sampler power,
+            coreimage::sampler table, coreimage::destination dest
+        ) {
+            float3 band = fine.sample(fine.transform(dest.coord())).rgb - coarse.sample(coarse.transform(dest.coord())).rgb;
+            float3 levels = sqrt(max(power.sample(power.transform(dest.coord())).rgb, float3(0)));
+            float3 position = clamp(2 * log2(max(levels, float3(0.25)) / 0.25), 0.0, 15.0);
+            float3 low = min(floor(position), float3(14)), gain;
+            for (int i = 0; i < 3; i++) {
+                float a = table.sample(table.transform(float2(low[i] + 0.5, 0.5)))[i];
+                float b = table.sample(table.transform(float2(low[i] + 1.5, 0.5)))[i];
+                gain[i] = mix(a, b, position[i] - low[i]);
+            }
+            return float4(sum.sample(sum.transform(dest.coord())).rgb + band * gain, 1);
+        }
+
+        [[stitchable]] float4 factors(
+            coreimage::sampler planes, coreimage::sampler photo, coreimage::sampler gain, coreimage::destination dest
+        ) {
+            float3 p = planes.sample(planes.transform(dest.coord())).rgb;
+            float blue = p.x + p.y, red = p.x + p.z, green = (p.x - 0.229 * red - 0.079 * blue) / 0.692;
+            float3 before = photo.sample(photo.transform(dest.coord())).rgb;
+            float3 factor = (decoded(float3(red, green, blue)) + 0.004) / (decoded(before) + 0.004);
+            return float4(factor * gain.sample(gain.transform(dest.coord())).rgb, 1);
         }
         """.components(separatedBy: "[[stitchable]]")
     return try parts.dropFirst().flatMap { try CIKernel.kernels(withMetalString: parts[0] + "[[stitchable]]" + $0) }

@@ -15,7 +15,10 @@ actor Matcher {
     static let longEdge = 2048
     private let context = CIContext(options: [.cacheIntermediates: false])
     /// Remembers the opened RAW, so that a slider only repeats what it changes.
-    private let editContext = CIContext(options: [.cacheIntermediates: true])
+    /// The usual 256 MB hardly hold one RAW at full size, so the next change would open it again.
+    private let editContext = CIContext(options: [
+        .cacheIntermediates: true, .memoryTarget: min(1024, ProcessInfo.processInfo.physicalMemory / 8_000_000),
+    ])
 
     /// The photo that was edited last. Only one, because it keeps several hundred MB.
     private var editing: (raw: Asset, jpeg: Asset?, photo: EditablePhoto, full: EditablePhoto?)? {
@@ -71,12 +74,22 @@ actor Matcher {
         try Task.checkCancellation()
         return try autoreleasepool {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
+            let full = try editing?.full ?? enlarged(photo, raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): detail \(milliseconds(clock.now - start), privacy: .public)") }
-            let full = try editing?.full ?? photo.enlarged()
-            editing?.full = full
             return try rendered(full.image(edits).part(look.part, of: edits.crop, largestWidth: look.width), with: editContext)
         }
+    }
+
+    private func enlarged(
+        _ photo: EditablePhoto, _ raw: Asset, matchedTo jpeg: Asset?, in library: Library
+    ) throws -> EditablePhoto {
+        let clock = ContinuousClock(), start = clock.now, changes = Self.screenChanges.load(ordering: .relaxed)
+        let full = try photo.enlarged(camera: jpeg.map { try cameraJPEG(library.original($0)) }, context: editContext)
+        guard changes.isMultiple(of: 2), changes == Self.screenChanges.load(ordering: .relaxed) else { throw CancellationError() }
+        editing?.full = full
+        logger.info("\(raw.fileName, privacy: .public): full size ready \(milliseconds(clock.now - start), privacy: .public)")
+        return full
     }
 
     /// The same part of the camera JPEG, to compare.
