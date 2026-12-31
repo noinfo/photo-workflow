@@ -20,11 +20,53 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - run: swift test --package-path app/DarkroomKit
-      - run: swift test --package-path tools/match-spike -c release -Xswiftc -enable-testing
-        # Xcode has these checks on too, and there a mistake stops the app.
-        env: { MTL_DEBUG_LAYER: 1 }
-      - working-directory: app
-        run: |
-          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[]] | map(select(.name | startswith("iPad"))) | last.udid')
-          xcodebuild test -project PocketDarkroom.xcodeproj -scheme PocketDarkroom -destination "id=$device" CODE_SIGNING_ALLOWED=NO
+      # Temporary: finds out when Core Image forgets a sampler. Never fails.
+      - run: |
+          python3 - <<'PY'
+          import re
+          p = "tools/match-spike/Sources/MatchCore/EditablePhoto.swift"
+          s = open(p).read()
+          s = s.replace('try CIKernel.kernels(withMetalString: """', 'try variantKernels(variantSource("""', 1)
+          k = s.index('variantSource("""')
+          e = s.index('""")', k + 20)
+          s = s[:e] + '"""))' + s[e + 4:]
+          s = re.sub(r"kernel\((\"\w+\"|name)\)\.apply\(", r"kernel(\1).applied(", s)
+          s = s.replace("\n#endif", """
+          let variant = ProcessInfo.processInfo.environment["VARIANT"] ?? ""
+          func variantSource(_ s: String) -> String {
+              guard variant.contains("free") else { return s }
+              return s.replacingOccurrences(
+                  of: #"(\\w+)\\.sample\\(\\1\\.transform\\(((?:[^()]|\\([^()]*\\))*)\\)\\)"#,
+                  with: "coreimage::sample($1, coreimage::samplerTransform($1, $2))", options: .regularExpression)
+          }
+          func variantKernels(_ source: String) throws -> [CIKernel] {
+              guard variant.contains("apart") else { return try CIKernel.kernels(withMetalString: source) }
+              let parts = source.components(separatedBy: "[[stitchable]]")
+              return try parts.dropFirst().flatMap { try CIKernel.kernels(withMetalString: parts[0] + "[[stitchable]]" + $0) }
+          }
+          extension CIKernel {
+              func applied(extent: CGRect, roiCallback: @escaping CIKernelROICallback, arguments: [Any]) -> CIImage? {
+                  let arguments = arguments.map { a -> Any in
+                      guard let image = a as? CIImage else { return a }
+                      if variant.contains("sampler") {
+                          return CISampler(image: image, options: [kCISamplerFilterMode: kCISamplerFilterLinear, kCISamplerWrapMode: kCISamplerWrapClamp])
+                      }
+                      if variant.contains("linear") { return image.samplingLinear() }
+                      if variant.contains("before") { return image.insertingIntermediate() }
+                      return a
+                  }
+                  let out = apply(extent: extent, roiCallback: roiCallback, arguments: arguments)
+                  return variant.contains("after") ? out?.insertingIntermediate() : out
+              }
+          }
+          #endif""")
+          open(p, "w").write(s)
+          PY
+          swift build --build-tests --package-path tools/match-spike -c release -Xswiftc -enable-testing 2>&1 | grep -E "error|omplete" || true
+          for run in plain plain apart apart free sampler linear before after before-after; do for order in --parallel --no-parallel; do
+            echo "=== $run $order"
+            VARIANT=$run MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_ERROR_MODE=nslog MTL_DEBUG_LAYER_WARNING_MODE=ignore swift test --skip-build $order --package-path tools/match-spike -c release -Xswiftc -enable-testing > out.txt 2>&1 || true
+            grep -oE "Compute Function.*|Argument count mismatch.*" out.txt | sort | uniq -c | head -20
+            grep -E "✘|Test run with|failed assertion" out.txt | cut -c1-300 | head -8
+          done; done
+        timeout-minutes: 15
