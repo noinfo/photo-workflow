@@ -103,17 +103,28 @@ actor Matcher {
         defer { context.clearCaches() }
         return try autoreleasepool {
             let camera = try cameraJPEG(library.original(jpeg)).part(look.part, of: crop, largestWidth: look.width)
+            let image = try rendered(camera, with: context)
             #if DEBUG
-            if let full = editing?.full, editing?.jpeg == jpeg {
-                let photos = try [Edits(), detailEdits].map { try full.image($0).part(look.part, of: crop, largestWidth: look.width) }
-                let levels = try grain([camera] + photos, context: editContext).map { $0.formatted(.number.precision(.fractionLength(2))) }
-                let text = "JPEG \(levels[0]), RAW \(levels[1]), with edits \(levels[2])"
-                logger.info("\(jpeg.fileName, privacy: .public): noise in the middle: \(text, privacy: .public)")
-            }
+            logNoise(CIImage(cgImage: image), jpeg, crop: crop, look: look)
             #endif
-            return try rendered(camera, with: context)
+            return image
         }
     }
+
+    #if DEBUG
+    /// `camera` is the part of the JPEG that is on screen.
+    private func logNoise(_ camera: CIImage, _ jpeg: Asset, crop: Crop, look: Look) {
+        guard let full = editing?.full, editing?.jpeg == jpeg else {
+            return logger.info("\(jpeg.fileName, privacy: .public): noise not measured, no RAW at full size")
+        }
+        do {
+            let photos = try [Edits(), detailEdits].map { try full.image($0).part(look.part, of: crop, largestWidth: look.width) }
+            let levels = try grain([camera] + photos, context: editContext).map { $0.formatted(.number.precision(.fractionLength(2))) }
+            let text = "JPEG \(levels[0]), RAW \(levels[1]), with edits \(levels[2])"
+            logger.info("\(jpeg.fileName, privacy: .public): noise in the middle: \(text, privacy: .public)")
+        } catch { logger.info("\(jpeg.fileName, privacy: .public): noise not measured, \(error, privacy: .public)") }
+    }
+    #endif
 
     private func rendered(_ image: CIImage, with context: CIContext) throws -> CGImage {
         guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {

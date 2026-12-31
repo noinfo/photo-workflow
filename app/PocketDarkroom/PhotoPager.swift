@@ -226,7 +226,10 @@ private struct PhotoPage: View {
 
     private struct CameraWork: Equatable { let look: Look?, crop: Crop }
 
-    private var comparing: Bool { (isHolding || showsCamera) && camera != nil }
+    private var comparing: Bool { (isHolding || showsCamera || photo.raw == nil) && camera != nil }
+
+    /// Whether what is on screen has all pixels. Nil if the photo is not zoomed in.
+    private var isFullSize: Bool? { look.map { (comparing ? cameraDetail : detail)?.part == $0.part } }
 
     private var caption: String {
         if photo.raw == nil { return "JPEG only" }
@@ -251,7 +254,10 @@ private struct PhotoPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            Text(caption)
+            HStack(spacing: 6) {
+                if isFullSize == false { ProgressView().controlSize(.small) }
+                Text(isFullSize.map { ($0 ? "Full size · " : "Preview · ") + caption } ?? caption)
+            }
                 .font(.footnote)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
