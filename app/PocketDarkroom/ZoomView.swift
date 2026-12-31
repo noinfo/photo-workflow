@@ -103,7 +103,7 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
         // Two quick tries with the eyedropper are no double tap.
         guard pick == nil else { return }
         if zoomScale > 1.01 { return setZoomScale(1, animated: true) }
-        let spot = recognizer.location(in: photo), size = CGSize(width: bounds.width / 3, height: bounds.height / 3)
+        let spot = recognizer.location(in: photo), size = CGSize(width: bounds.width / 2, height: bounds.height / 2)
         zoom(to: CGRect(x: spot.x - size.width / 2, y: spot.y - size.height / 2, width: size.width, height: size.height), animated: true)
     }
 
