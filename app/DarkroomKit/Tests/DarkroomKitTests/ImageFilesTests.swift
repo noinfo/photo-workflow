@@ -1,6 +1,5 @@
 #if canImport(ImageIO)
 import CoreGraphics
-import CoreImage
 import Foundation
 import ImageIO
 import Testing
@@ -49,18 +48,28 @@ import Testing
 /// Four colors, one in each quarter, show where everything ends up.
 @Test func cropsLikeTheEditorShowsIt() throws {
     let colors: [[UInt8]] = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 255]]
-    let space = CGColorSpace(name: CGColorSpace.sRGB)!, context = CIContext()
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!, info = CGImageAlphaInfo.noneSkipLast.rawValue
     // From the top left in reading order.
     let bytes = (0..<(60 * 40)).flatMap { colors[$0 / 60 / 20 * 2 + $0 % 60 / 30] }
-    let photo = CIImage(
-        bitmapData: Data(bytes), bytesPerRow: 240, size: CGSize(width: 60, height: 40), format: .RGBA8, colorSpace: space
-    )
+    let provider = CGDataProvider(data: Data(bytes) as CFData)!
+    let photo = CGImage(
+        width: 60, height: 40, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 240, space: space,
+        bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+    )!
     func quarters(_ crop: Crop) throws -> (size: CGSize, colors: [Int?]) {
-        let image = photo.cropped(crop), width = Int(image.extent.width), height = Int(image.extent.height)
+        let cropped = photo.cropped(crop)
+        let image = try #require(cropped), width = image.width, height = image.height
         var out = [UInt8](repeating: 0, count: width * height * 4)
-        context.render(image, toBitmap: &out, rowBytes: width * 4, bounds: image.extent, format: .RGBA8, colorSpace: space)
-        #expect((0..<(width * height)).allSatisfy { out[$0 * 4 + 3] == 255 }, "see-through border")
-        return (image.extent.size, [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in
+        out.withUnsafeMutableBytes {
+            let context = CGContext(
+                data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                bitmapInfo: info
+            )
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        // Every color has at least one full channel.
+        #expect((0..<(width * height)).allSatisfy { out[($0 * 4)..<($0 * 4 + 3)].max()! > 120 }, "dark border")
+        return (CGSize(width: width, height: height), [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in
             let i = (height * y / 4 * width + width * x / 4) * 4
             return colors.firstIndex { color in (0..<3).allSatisfy { abs(Int(color[$0]) - Int(out[i + $0])) < 8 } }
         })

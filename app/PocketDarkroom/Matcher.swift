@@ -42,9 +42,12 @@ actor Matcher {
             if edits == Edits() {
                 try match(raw, to: jpeg, in: library)
             } else {
-                let (image, context) = try cropped(editable(raw, matchedTo: jpeg, in: library), edits)
-                defer { self.context.clearCaches() }
-                try write(image, to: target, quality: 0.95, with: context)
+                let photo = try editable(raw, matchedTo: jpeg, in: library)
+                if edits.crop == Crop() {
+                    try write(photo.image(edits), to: target, quality: 0.95, with: editContext)
+                } else {
+                    try save(jpegData(pixels(photo, edits)), to: target)
+                }
                 try library.removeEditedPreviews(ofRAW: raw, except: target)
             }
         }
@@ -59,22 +62,17 @@ actor Matcher {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)") }
-            let (image, context) = try cropped(photo, edits)
-            defer { self.context.clearCaches() }
-            guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            return pixels
+            return try pixels(photo, edits)
         }
     }
 
-    /// The photo with all edits, and the context to render it with.
-    private func cropped(_ photo: EditablePhoto, _ edits: Edits) throws -> (CIImage, CIContext) {
+    /// Developed as a whole and then cropped.
+    private func pixels(_ photo: EditablePhoto, _ edits: Edits) throws -> CGImage {
         let image = try photo.image(edits)
-        guard edits.crop != Crop() else { return (image, editContext) }
-        // Rendered whole first. In one step with the crop, Core Image seems to have lost an input of the brightness kernel on iPadOS
-        // 27.2, and Metal's checks stopped the app.
-        return (try fixed(image, with: editContext).cropped(edits.crop), context)
+        guard let whole = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace),
+              let cropped = whole.cropped(edits.crop)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        return cropped
     }
 
     /// The edits with the white balance that makes this spot gray, nil if the spot has no color cast to remove.
@@ -118,12 +116,12 @@ actor Matcher {
         defer { context.clearCaches() }
         let clock = ContinuousClock(), start = clock.now, target = library.preview(ofRAW: raw, matchedTo: jpeg)
         // Both are opened once and kept as pixels. Otherwise Core Image does it again for each use below.
-        let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000), with: context)
+        let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000))
         guard let jpeg else {
             return try write(Self.small(neutral, longEdge: Self.longEdge), to: target, quality: 0.95, with: context)
         }
         let decoded = clock.now
-        let camera = try fixed(Self.small(cameraJPEG(library.original(jpeg)), longEdge: 3000), with: context)
+        let camera = try fixed(Self.small(cameraJPEG(library.original(jpeg)), longEdge: 3000))
         let fit = try fitMatch(raw: neutral, jpeg: camera, context: context)
         let image = try matchedImage(fit, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
         // Best quality, because edits build on this file: brightened shadows would show the usual JPEG blocks.
@@ -138,12 +136,26 @@ actor Matcher {
         guard let data = context.jpegRepresentation(of: image, colorSpace: matchSpace, options: [key: quality]) else {
             throw CocoaError(.fileWriteUnknown)
         }
+        try save(data, to: url)
+    }
+
+    private func jpegData(_ image: CGImage) throws -> Data {
+        let data = NSMutableData()
+        guard let file = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+        guard CGImageDestinationFinalize(file) else { throw CocoaError(.fileWriteUnknown) }
+        return data as Data
+    }
+
+    private func save(_ data: Data, to url: URL) throws {
         guard Self.screenChanges.load(ordering: .relaxed) == changesAtStart else { throw CancellationError() }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
     }
 
-    private func fixed(_ image: CIImage, with context: CIContext) throws -> CIImage {
+    private func fixed(_ image: CIImage) throws -> CIImage {
         guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBAh, colorSpace: matchSpace) else {
             throw CocoaError(.fileReadCorruptFile)
         }

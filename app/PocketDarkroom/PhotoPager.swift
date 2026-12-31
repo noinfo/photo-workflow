@@ -1,5 +1,4 @@
 import Core
-import CoreImage
 import ImageIO
 import SwiftUI
 
@@ -292,13 +291,8 @@ private struct HoldGesture: UIGestureRecognizerRepresentable {
 /// Reads an image at preview size, ready to show.
 private func picture(_ url: URL, _ crop: Crop = Crop()) -> UIImage? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, [
         kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceThumbnailMaxPixelSize: Matcher.longEdge, kCGImageSourceShouldCacheImmediately: true,
-    ] as CFDictionary) else { return nil }
-    guard crop != Crop() else { return UIImage(cgImage: image) }
-    let cropped = CIImage(cgImage: image).cropped(crop)
-    return CIContext(options: [.cacheIntermediates: false]).createCGImage(
-        cropped, from: cropped.extent, format: .RGBA8, colorSpace: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)
-    ).map { UIImage(cgImage: $0) }
+    ] as CFDictionary)?.cropped(crop).map { UIImage(cgImage: $0) }
 }
