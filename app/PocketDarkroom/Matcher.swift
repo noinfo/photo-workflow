@@ -46,7 +46,7 @@ actor Matcher {
                 if edits.crop == Crop() {
                     try write(photo.image(edits), to: target, quality: 0.95, with: editContext)
                 } else {
-                    try save(jpegData(pixels(photo, edits)), to: target)
+                    try save(jpegData(pixels(photo, edits, quality: .high)), to: target)
                 }
                 try library.removeEditedPreviews(ofRAW: raw, except: target)
             }
@@ -62,15 +62,16 @@ actor Matcher {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)") }
-            return try pixels(photo, edits)
+            return try pixels(photo, edits, quality: .low)
         }
     }
 
-    /// Developed as a whole and then cropped.
-    private func pixels(_ photo: EditablePhoto, _ edits: Edits) throws -> CGImage {
+    /// Developed as a whole and then cropped, because Core Image crashed when it did both in one step. A higher quality
+    /// takes longer for a straightened photo.
+    private func pixels(_ photo: EditablePhoto, _ edits: Edits, quality: CGInterpolationQuality) throws -> CGImage {
         let image = try photo.image(edits)
         guard let whole = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace),
-              let cropped = whole.cropped(edits.crop)
+              let cropped = whole.cropped(edits.crop, quality: quality)
         else { throw CocoaError(.fileReadCorruptFile) }
         return cropped
     }
@@ -82,12 +83,9 @@ actor Matcher {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             var edits = edits
             let spot = edits.crop.photoPoint(spot, photo: photo.aspect)
-            let (found, trace) = try photo.whiteBalance(at: spot, warmth: edits.warmth, tint: edits.tint, context: editContext) {
-                var tried = edits
-                (tried.warmth, tried.tint) = ($0, $1)
-                tried.exposure -= $2
-                return try photo.image(tried)
-            }
+            let (found, trace) = try photo.whiteBalance(
+                at: spot, exposure: edits.exposure, warmth: edits.warmth, tint: edits.tint, context: editContext
+            )
             logger.info("\(raw.fileName, privacy: .public): eyedropper \(trace, privacy: .public)")
             guard let found else { return nil }
             (edits.warmth, edits.tint) = (found.warmth, found.tint)

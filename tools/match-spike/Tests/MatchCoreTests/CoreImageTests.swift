@@ -101,7 +101,7 @@ func ciImage(_ image: PixelImage) -> CIImage {
     })
     let result = try photo.whiteBalance(
         at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 9, tint: -20, context: context
-    ) { try photo.image(exposure: -$2, contrast: 20, warmth: $0, tint: $1) }
+    )
     let balanced = try #require(result.found, "\(result.trace)")
     let shifted = try cast(photo.image(contrast: 20, warmth: 9, tint: -20), gray)
     #expect(try cast(photo.image(contrast: 20, warmth: balanced.warmth, tint: balanced.tint), gray) < shifted / 3)
@@ -130,8 +130,9 @@ func ciImage(_ image: PixelImage) -> CIImage {
     let warm = try photo(warmer, lamp), before = try color(warm.image(), gray)
     func balance(_ exposure: Double) throws -> (warmth: Double, tint: Double) {
         let result = try warm.whiteBalance(
-            at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 0, tint: 0, context: context
-        ) { try warm.image(exposure: exposure - $2, warmth: $0, tint: $1) }
+            at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), exposure: exposure, warmth: 0, tint: 0,
+            context: context
+        )
         return try #require(result.found, "\(result.trace)")
     }
     let found = try balance(0)

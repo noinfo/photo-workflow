@@ -14,7 +14,7 @@ public final class EditablePhoto {
     public let temperature: Float
     /// How much warmer the light is than the decoder can balance out, in mired.
     private var warmerLight: Float = 0
-    private var match: (fit: MatchFit, gain: CIImage)?
+    private var match: (fit: MatchFit, map: GainMap, gain: CIImage)?
 
     /// `fit` and `finished`, the image from `matchedImage`, are nil for a RAW without a JPEG.
     public init(_ url: URL, longEdge: Int, match: (fit: MatchFit, finished: CIImage)?, context: CIContext) throws {
@@ -30,7 +30,8 @@ public final class EditablePhoto {
             }
             // Measured on what this object itself shows, so that without edits the result is the finished match.
             let cube = try pixels(placed(raw(), match.fit, gain: CIImage(color: .white).cropped(to: bounds)))
-            self.match = try (match.fit, GainMap(cube: cube, finished: pixels(match.finished)).image)
+            let map = try GainMap(cube: cube, finished: pixels(match.finished))
+            self.match = (match.fit, map, map.image)
         }
     }
 
@@ -53,12 +54,8 @@ public final class EditablePhoto {
         try matched(applying(fit.lut, to: raw), fit.alignment, gain: gain)
     }
 
-    /// `exposure` is in stops. All others go from -100 to 100, `warmth` toward yellow and `tint` toward magenta.
-    /// Highlights and shadows go under the match like the exposure, contrast and clarity on top of it.
-    public func image(
-        exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0,
-        warmth: Double = 0, tint: Double = 0, clarity: Double = 0
-    ) throws -> CIImage {
+    /// Without the match.
+    private func rawImage(exposure: Double, warmth: Double, tint: Double) throws -> CIImage {
         filter.exposure = self.exposure + Float(exposure)
         // In mired, where equal steps look equally big in any light. A lamp can need more than 300 to turn neutral if the
         // camera was set to daylight. The decoder stops at 2000 kelvin.
@@ -66,7 +63,16 @@ public final class EditablePhoto {
         filter.neutralTemperature = warmth == 0 ? temperature : 1e6 / decoded
         warmerLight = warmth == 0 ? 0 : light - decoded
         filter.neutralTint = self.tint + Float(tint) * 1.5
-        var image = try raw()
+        return try raw()
+    }
+
+    /// `exposure` is in stops. All others go from -100 to 100, `warmth` toward yellow and `tint` toward magenta.
+    /// Highlights and shadows go under the match like the exposure, contrast and clarity on top of it.
+    public func image(
+        exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0,
+        warmth: Double = 0, tint: Double = 0, clarity: Double = 0
+    ) throws -> CIImage {
+        var image = try rawImage(exposure: exposure, warmth: warmth, tint: tint)
         if highlights != 0 || shadows != 0 {
             var darker = image
             if highlights < 0 {
@@ -81,24 +87,30 @@ public final class EditablePhoto {
         return try clarity == 0 ? image : clarified(image, clarity)
     }
 
-    /// The warmth and tint that make a spot gray. `spot` goes from 0 to 1, from the top left. `image` is this photo
-    /// with a warmth, a tint and all other edits, developed darker by some stops. Finds nil if the spot shows no color
-    /// cast to remove, because it is gray already or burned out. `trace` says for the log how it got there.
+    /// The warmth and tint that make a spot gray. `spot` goes from 0 to 1, from the top left, the others are what is set
+    /// now. Finds nil if the spot shows no color cast to remove, because it is gray already or burned out. `trace` says
+    /// for the log how it got there.
+    ///
+    /// The sliders besides these are left out, because they keep gray gray, or nearly so.
     public func whiteBalance(
-        at spot: CGPoint, warmth: Double, tint: Double, context: CIContext,
-        image: (_ warmth: Double, _ tint: Double, _ darker: Double) throws -> CIImage
+        at spot: CGPoint, exposure: Double = 0, warmth: Double, tint: Double, context: CIContext
     ) throws -> (found: (warmth: Double, tint: Double)?, trace: String) {
         // Large enough to average out noise, small enough to aim at a shirt button.
-        let side = max(5, max(width, height) / 100)
-        let area = CGRect(
-            x: Int(spot.x * CGFloat(width)) - side / 2, y: Int((1 - spot.y) * CGFloat(height)) - side / 2,
-            width: side, height: side
-        ).intersection(bounds)
-        guard !area.isEmpty else { return (nil, "outside the photo") }
+        let side = min(max(5, max(width, height) / 100), width, height)
+        func start(_ center: Double, _ size: Int) -> Int { min(max(Int(center) - side / 2, 0), size - side) }
+        let center = SIMD2(Double(spot.x) * Double(width), Double(spot.y) * Double(height))
+        // Before the match moved it.
+        let half = SIMD2(Double(width), Double(height)) / 2, unit = max(half.x, half.y)
+        let source = center + (match?.fit.alignment.offset((center - half) / unit) ?? .zero) * unit
+        let area = CGRect(x: start(source.x, width), y: height - side - start(source.y, height), width: side, height: side)
+        let gain = match?.map.cropped(x: start(center.x, width), y: start(center.y, height), width: side, height: side)
+        // The match is put on here and not on the GPU: asked for only a piece of the photo, Core Image can forget an
+        // input of the kernel "matched", which crashes the app under Metal's checks.
         func color(_ place: SIMD2<Double>, _ darker: Double) throws -> (cast: SIMD2<Double>, brightest: Double) {
-            let pixels = try floatPixels(
-                image(place.x, place.y, darker).cropped(to: area), width: Int(area.width), height: Int(area.height), context: context
-            )
+            var image = try rawImage(exposure: exposure - darker, warmth: place.x, tint: place.y)
+            if let match { image = applying(match.fit.lut, to: image) }
+            var pixels = try floatPixels(image.cropped(to: area), width: side, height: side, context: context)
+            if let gain { pixels = gain.apply(to: pixels) }
             func mean(_ plane: Plane) -> Double { Double(plane.values.reduce(0, +)) / Double(plane.values.count) }
             let light = mean(pixels.planes[0]), blue = mean(pixels.planes[1]), red = mean(pixels.planes[2])
             let green = -(Double(FloatImage.red) * red + Double(FloatImage.blue) * blue) / Double(FloatImage.green)

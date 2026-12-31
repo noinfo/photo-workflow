@@ -3,10 +3,8 @@ import CoreGraphics
 
 extension CGImage {
     /// The image mirrored, turned, straightened and cropped. Nil if there is no memory left for it.
-    ///
-    /// Not with Core Image: on iPadOS 27.2 the app crashed while it developed a photo, as soon as Core Image was used
-    /// for the crop as well.
-    public func cropped(_ crop: Crop) -> CGImage? {
+    /// `quality` only matters with straightening.
+    public func cropped(_ crop: Crop, quality: CGInterpolationQuality = .high) -> CGImage? {
         guard crop != Crop() else { return self }
         let size = CGSize(width: width, height: height), photo = Double(width) / Double(height)
         let isUpright = crop.turns.isMultiple(of: 2)
@@ -29,10 +27,13 @@ extension CGImage {
         ) else { return nil }
         context.concatenate(back.inverted())
         // Without straightening, pixels only move.
-        context.interpolationQuality = crop.angle == 0 ? .none : .high
+        context.interpolationQuality = .none
         let whole = CGRect(origin: .zero, size: size)
         // Slightly larger underneath, or a corner that touches the border would fade into black.
-        if crop.angle != 0 { context.draw(self, in: whole.insetBy(dx: -2, dy: -2)) }
+        if crop.angle != 0 {
+            context.draw(self, in: whole.insetBy(dx: -2, dy: -2))
+            context.interpolationQuality = quality
+        }
         context.draw(self, in: whole)
         return context.makeImage()
     }
