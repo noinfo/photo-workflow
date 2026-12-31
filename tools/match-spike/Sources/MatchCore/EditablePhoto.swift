@@ -34,6 +34,9 @@ public final class EditablePhoto {
         }
     }
 
+    /// Width divided by height.
+    public var aspect: Double { Double(width) / Double(height) }
+
     private var bounds: CGRect { CGRect(x: 0, y: 0, width: width, height: height) }
 
     private func raw() throws -> CIImage {

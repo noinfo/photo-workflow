@@ -42,7 +42,7 @@ actor Matcher {
             if edits == Edits() {
                 try match(raw, to: jpeg, in: library)
             } else {
-                let image = try editable(raw, matchedTo: jpeg, in: library).image(edits)
+                let image = try editable(raw, matchedTo: jpeg, in: library).image(edits).cropped(edits.crop)
                 try write(image, to: target, quality: 0.95, with: editContext)
                 try library.removeEditedPreviews(ofRAW: raw, except: target)
             }
@@ -58,7 +58,7 @@ actor Matcher {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)") }
-            let image = try photo.image(edits)
+            let image = try photo.image(edits).cropped(edits.crop)
             guard let pixels = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
@@ -67,11 +67,12 @@ actor Matcher {
     }
 
     /// The edits with the white balance that makes this spot gray, nil if the spot has no color cast to remove.
-    /// `spot` goes from 0 to 1, from the top left.
+    /// `spot` is a place in the cropped photo, from 0 to 1, from the top left.
     func neutralize(_ spot: CGPoint, _ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> Edits? {
         try autoreleasepool {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             var edits = edits
+            let spot = edits.crop.photoPoint(spot, photo: photo.aspect)
             let (found, trace) = try photo.whiteBalance(at: spot, warmth: edits.warmth, tint: edits.tint, context: editContext) {
                 var tried = edits
                 (tried.warmth, tried.tint) = ($0, $1)
@@ -145,6 +146,7 @@ actor Matcher {
 }
 
 private extension EditablePhoto {
+    /// Not cropped.
     func image(_ edits: Edits) throws -> CIImage {
         try image(
             exposure: edits.exposure, contrast: edits.contrast, highlights: edits.highlights, shadows: edits.shadows,
