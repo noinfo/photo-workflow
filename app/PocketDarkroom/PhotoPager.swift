@@ -40,8 +40,8 @@ struct PhotoPager: View {
         .navigationTitle(photo?.name.uppercased() ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Button("Share", systemImage: "square.and.arrow.up") { if let photo { model.share([photo]) } }
-                .disabled(photo == nil || edits != nil || model.preparing != nil)
+            ShareMenu(title: "Share") { photo.map { [$0] } ?? [] }
+                .disabled(photo == nil || edits != nil)
             Button(edits == nil ? "Edit" : "Done") {
                 if edits == nil, let photo, let raw = photo.raw {
                     model.beforeEditing = (raw, photo.edits)

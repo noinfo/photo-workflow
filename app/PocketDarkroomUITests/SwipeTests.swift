@@ -55,6 +55,7 @@ final class SwipeTests: XCTestCase {
             tile.tap()
         }
         app.buttons["Share 2"].tap()
+        app.buttons["Full size"].tap()
         let sheet = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier IN %@", ["ActivityListView", "UIActivityContentView"])
         ).firstMatch

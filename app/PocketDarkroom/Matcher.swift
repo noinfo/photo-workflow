@@ -25,9 +25,6 @@ actor Matcher {
         didSet { if editing == nil { editContext.clearCaches() } }
     }
 
-    /// Those of the last `detail`, for the log.
-    private var detailEdits = Edits()
-
     /// Goes up whenever the app leaves or returns to the screen. The system refuses graphics work in the background,
     /// and an image from that time may be black, so nothing is kept unless this was even and did not change.
     static let screenChanges = Atomic(0)
@@ -76,18 +73,26 @@ actor Matcher {
     func detail(_ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, look: Look, in library: Library) throws -> CGImage {
         try Task.checkCancellation()
         return try autoreleasepool {
-            let photo = try editable(raw, matchedTo: jpeg, in: library)
-            let full = try editing?.full ?? enlarged(photo, raw, matchedTo: jpeg, in: library)
-            let clock = ContinuousClock(), start = clock.now
+            let full = try enlarged(raw, matchedTo: jpeg, in: library), clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): detail \(milliseconds(clock.now - start), privacy: .public)") }
-            detailEdits = edits
             return try rendered(full.image(edits).part(look.part, of: edits.crop, largestWidth: look.width), with: editContext)
         }
     }
 
-    private func enlarged(
-        _ photo: EditablePhoto, _ raw: Asset, matchedTo jpeg: Asset?, in library: Library
-    ) throws -> EditablePhoto {
+    /// Writes the photo with all edits and all pixels of the RAW.
+    func export(_ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, to target: URL, in library: Library) throws {
+        try Task.checkCancellation()
+        changesAtStart = Self.screenChanges.load(ordering: .relaxed)
+        try autoreleasepool {
+            let full = try enlarged(raw, matchedTo: jpeg, in: library), clock = ContinuousClock(), start = clock.now
+            try save(jpegData(pixels(full, edits, quality: .high)), to: target)
+            logger.info("\(raw.fileName, privacy: .public): full size \(milliseconds(clock.now - start), privacy: .public)")
+        }
+    }
+
+    private func enlarged(_ raw: Asset, matchedTo jpeg: Asset?, in library: Library) throws -> EditablePhoto {
+        let photo = try editable(raw, matchedTo: jpeg, in: library)
+        if let full = editing?.full { return full }
         let clock = ContinuousClock(), start = clock.now, changes = Self.screenChanges.load(ordering: .relaxed)
         let full = try photo.enlarged(camera: jpeg.map { try cameraJPEG(library.original($0)) }, context: editContext)
         guard changes.isMultiple(of: 2), changes == Self.screenChanges.load(ordering: .relaxed) else { throw CancellationError() }
@@ -102,29 +107,9 @@ actor Matcher {
         try Task.checkCancellation()
         defer { context.clearCaches() }
         return try autoreleasepool {
-            let camera = try cameraJPEG(library.original(jpeg)).part(look.part, of: crop, largestWidth: look.width)
-            let image = try rendered(camera, with: context)
-            #if DEBUG
-            logNoise(CIImage(cgImage: image), jpeg, crop: crop, look: look)
-            #endif
-            return image
+            try rendered(cameraJPEG(library.original(jpeg)).part(look.part, of: crop, largestWidth: look.width), with: context)
         }
     }
-
-    #if DEBUG
-    /// `camera` is the part of the JPEG that is on screen.
-    private func logNoise(_ camera: CIImage, _ jpeg: Asset, crop: Crop, look: Look) {
-        guard let full = editing?.full, editing?.jpeg == jpeg else {
-            return logger.info("\(jpeg.fileName, privacy: .public): noise not measured, no RAW at full size")
-        }
-        do {
-            let photos = try [Edits(), detailEdits].map { try full.image($0).part(look.part, of: crop, largestWidth: look.width) }
-            let levels = try grain([camera] + photos, context: editContext).map { $0.formatted(.number.precision(.fractionLength(2))) }
-            let text = "JPEG \(levels[0]), RAW \(levels[1]), with edits \(levels[2])"
-            logger.info("\(jpeg.fileName, privacy: .public): noise in the middle: \(text, privacy: .public)")
-        } catch { logger.info("\(jpeg.fileName, privacy: .public): noise not measured, \(error, privacy: .public)") }
-    }
-    #endif
 
     private func rendered(_ image: CIImage, with context: CIContext) throws -> CGImage {
         guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
