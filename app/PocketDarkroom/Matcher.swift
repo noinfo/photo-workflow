@@ -42,8 +42,9 @@ actor Matcher {
             if edits == Edits() {
                 try match(raw, to: jpeg, in: library)
             } else {
-                let image = try editable(raw, matchedTo: jpeg, in: library).image(edits).cropped(edits.crop)
-                try write(image, to: target, quality: 0.95, with: editContext)
+                let (image, context) = try cropped(editable(raw, matchedTo: jpeg, in: library), edits)
+                defer { self.context.clearCaches() }
+                try write(image, to: target, quality: 0.95, with: context)
                 try library.removeEditedPreviews(ofRAW: raw, except: target)
             }
         }
@@ -58,12 +59,22 @@ actor Matcher {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): edit \(milliseconds(clock.now - start), privacy: .public)") }
-            let image = try photo.image(edits).cropped(edits.crop)
-            guard let pixels = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
+            let (image, context) = try cropped(photo, edits)
+            defer { self.context.clearCaches() }
+            guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             return pixels
         }
+    }
+
+    /// The photo with all edits, and the context to render it with.
+    private func cropped(_ photo: EditablePhoto, _ edits: Edits) throws -> (CIImage, CIContext) {
+        let image = try photo.image(edits)
+        guard edits.crop != Crop() else { return (image, editContext) }
+        // Rendered whole first. In one step with the crop, Core Image seems to have lost an input of the brightness kernel on iPadOS
+        // 27.2, and Metal's checks stopped the app.
+        return (try fixed(image, with: editContext).cropped(edits.crop), context)
     }
 
     /// The edits with the white balance that makes this spot gray, nil if the spot has no color cast to remove.
@@ -107,12 +118,12 @@ actor Matcher {
         defer { context.clearCaches() }
         let clock = ContinuousClock(), start = clock.now, target = library.preview(ofRAW: raw, matchedTo: jpeg)
         // Both are opened once and kept as pixels. Otherwise Core Image does it again for each use below.
-        let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000))
+        let neutral = try fixed(Self.small(neutralRAW(library.original(raw)).image, longEdge: 3000), with: context)
         guard let jpeg else {
             return try write(Self.small(neutral, longEdge: Self.longEdge), to: target, quality: 0.95, with: context)
         }
         let decoded = clock.now
-        let camera = try fixed(Self.small(cameraJPEG(library.original(jpeg)), longEdge: 3000))
+        let camera = try fixed(Self.small(cameraJPEG(library.original(jpeg)), longEdge: 3000), with: context)
         let fit = try fitMatch(raw: neutral, jpeg: camera, context: context)
         let image = try matchedImage(fit, raw: neutral, jpeg: Self.small(camera, longEdge: Self.longEdge), context: context)
         // Best quality, because edits build on this file: brightened shadows would show the usual JPEG blocks.
@@ -132,7 +143,7 @@ actor Matcher {
         try data.write(to: url, options: .atomic)
     }
 
-    private func fixed(_ image: CIImage) throws -> CIImage {
+    private func fixed(_ image: CIImage, with context: CIContext) throws -> CIImage {
         guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBAh, colorSpace: matchSpace) else {
             throw CocoaError(.fileReadCorruptFile)
         }

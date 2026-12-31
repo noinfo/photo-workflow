@@ -155,6 +155,15 @@ struct CropView: View {
     }
 }
 
+private struct CaptionedIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: 4) {
+            configuration.icon.frame(height: 22)
+            configuration.title.font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
 /// The controls for the crop.
 struct CropPanel: View {
     @Binding var crop: Crop
@@ -178,7 +187,7 @@ struct CropPanel: View {
             HStack {
                 button("Turn", "rotate.right") { $0.turn() }
                 button("Mirror", "arrow.left.and.right.righttriangle.left.righttriangle.right") { $0.mirror() }
-                button("Upright or sideways", "rectangle.portrait.rotate") {
+                button("Swap sides", "rectangle.portrait.rotate") {
                     $0 = $0.shaped(1 / $0.aspect(photo: photoAspect), photo: photoAspect)
                 }
                 Menu {
@@ -186,15 +195,15 @@ struct CropPanel: View {
                         ForEach(CropGuide.allCases, id: \.self) { Text($0.rawValue) }
                     }
                 } label: {
-                    Label("Guide lines", systemImage: "grid").frame(maxWidth: .infinity, minHeight: 44)
+                    Label("Guides", systemImage: "grid").frame(maxWidth: .infinity, minHeight: 44)
                 }
                 if guide == .spiral {
                     Button { spiralTurn = (spiralTurn + 1) % 8 } label: {
-                        Label("Turn the spiral", systemImage: "hurricane").frame(maxWidth: .infinity, minHeight: 44)
+                        Label("Turn spiral", systemImage: "hurricane").frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
             }
-            .labelStyle(.iconOnly)
+            .labelStyle(CaptionedIcon())
             SliderRow(
                 name: "Straighten",
                 value: Binding { crop.angle } set: {

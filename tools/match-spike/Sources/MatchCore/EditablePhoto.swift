@@ -208,6 +208,8 @@ func matched(_ cube: CIImage, _ alignment: Alignment, gain: CIImage) throws -> C
 }
 
 /// Compiled when first used, because Swift packages cannot build Core Image kernels.
+/// They read images with the free functions, because `photo.sample()` and `photo.transform()` are broken in some
+/// versions of iOS 27: https://developer.apple.com/forums/thread/838728
 /// 0.004 is `GainMap.floor`. The alignment counts y from the top, Core Image from the bottom.
 private let kernels = Result {
     try CIKernel.kernels(withMetalString: """
@@ -227,8 +229,8 @@ private let kernels = Result {
             float2 u = (position - size / 2) / unit * float2(1, -1);
             float r2 = dot(u, u);
             float2 offset = (shift + u * (stretch.x + r2 * (stretch.y + r2 * stretch.z))) * float2(1, -1) * unit;
-            float3 color = photo.sample(photo.transform(position + offset)).rgb;
-            float3 factor = gain.sample(gain.transform(position)).rgb;
+            float3 color = coreimage::sample(photo, coreimage::samplerTransform(photo, position + offset)).rgb;
+            float3 factor = coreimage::sample(gain, coreimage::samplerTransform(gain, position)).rgb;
             return float4((color + 0.004) * factor - 0.004, 1);
         }
 
@@ -236,14 +238,14 @@ private let kernels = Result {
             coreimage::sampler photo, coreimage::sampler darker, coreimage::sampler surroundings, float2 amounts,
             coreimage::destination dest
         ) {
-            float3 color = photo.sample(photo.transform(dest.coord())).rgb;
-            float2 local = surroundings.sample(surroundings.transform(dest.coord())).rg;
+            float3 color = coreimage::sample(photo, coreimage::samplerTransform(photo, dest.coord())).rgb;
+            float2 local = coreimage::sample(surroundings, coreimage::samplerTransform(surroundings, dest.coord())).rg;
             float around = clamp(local.x * lightness(color) + local.y, 0.0, 1.0);
             if (amounts.x < 0) {
                 // The most that can be blended in without light gray ending up brighter than white.
                 float darkest = exp2(\(highlightStops) * amounts.x), linear = pow(around, 2.2);
                 float curve = pow(1 + (1 / (darkest * darkest * darkest) - 1) * linear * linear * linear, -1 / 3.0);
-                color = mix(color, darker.sample(darker.transform(dest.coord())).rgb, (1 - curve) / (1 - darkest));
+                color = mix(color, coreimage::sample(darker, coreimage::samplerTransform(darker, dest.coord())).rgb, (1 - curve) / (1 - darkest));
             } else {
                 color *= exp2(0.75 * amounts.x * smoothstep(0.3, 1.0, around));
             }
@@ -251,12 +253,12 @@ private let kernels = Result {
         }
 
         [[stitchable]] float4 brightness(coreimage::sampler photo, coreimage::destination dest) {
-            float value = lightness(photo.sample(photo.transform(dest.coord())).rgb);
+            float value = lightness(coreimage::sample(photo, coreimage::samplerTransform(photo, dest.coord())).rgb);
             return float4(value, value * value, 0, 1);
         }
 
         [[stitchable]] float4 smoothing(coreimage::sampler blurred, float2 edge, coreimage::destination dest) {
-            float2 mean = blurred.sample(blurred.transform(dest.coord())).rg;
+            float2 mean = coreimage::sample(blurred, coreimage::samplerTransform(blurred, dest.coord())).rg;
             float spread = max(mean.y - mean.x * mean.x, 0.0), keep = spread / (spread + edge.x);
             return float4(keep, mean.x * (1 - keep), 0, 1);
         }
@@ -264,15 +266,15 @@ private let kernels = Result {
         [[stitchable]] float4 clarified(
             coreimage::sampler photo, coreimage::sampler surroundings, float2 amount, coreimage::destination dest
         ) {
-            float3 color = photo.sample(photo.transform(dest.coord())).rgb;
-            float2 local = surroundings.sample(surroundings.transform(dest.coord())).rg;
+            float3 color = coreimage::sample(photo, coreimage::samplerTransform(photo, dest.coord())).rgb;
+            float2 local = coreimage::sample(surroundings, coreimage::samplerTransform(surroundings, dest.coord())).rg;
             float own = lightness(color), around = clamp(local.x * own + local.y, 0.0, 1.0);
             float wanted = clamp(own + amount.x * (amount.x > 0 ? 1.3 : 1.0) * 4 * around * (1 - around) * (own - around), 0.0, 1.0);
             return float4(color * pow(wanted / max(own, 0.001), 2.2), 1);
         }
 
         [[stitchable]] float4 contrasted(coreimage::sampler photo, float2 amount, coreimage::destination dest) {
-            float3 color = clamp(photo.sample(photo.transform(dest.coord())).rgb, 0.0, 1.0);
+            float3 color = clamp(coreimage::sample(photo, coreimage::samplerTransform(photo, dest.coord())).rgb, 0.0, 1.0);
             return float4(color + 0.8 * amount.x * color * (1 - color) * (2 * color - 1), 1);
         }
         """)
