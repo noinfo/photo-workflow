@@ -13,6 +13,8 @@ struct PhotoPager: View {
     @State private var edits: Edits?
     @State private var edited: UIImage?
     @State private var isPicking = false
+    /// Set after a tap on a spot that the eyedropper cannot use.
+    @State private var pickedInVain = false
 
     init(projectID: String, first: String) {
         self.projectID = projectID
@@ -45,6 +47,7 @@ struct PhotoPager: View {
             }
         }
         .task(id: edits) { await showEdits() }
+        .onChange(of: isPicking) { if !isPicking { pickedInVain = false } }
         // Nothing may hold up the sliders.
         .onChange(of: edits == nil) {
             isPicking = false
@@ -82,6 +85,11 @@ struct PhotoPager: View {
                 let balanced = try await Matcher.shared.neutralize(spot, raw, matchedTo: photo.jpeg, edits: edits, in: library)
                 // Not if a slider was moved or editing ended meanwhile.
                 guard self.edits == edits else { return }
+                guard let balanced else {
+                    pickedInVain = true
+                    isPicking = true
+                    return
+                }
                 self.edits = balanced
                 model.save(balanced, ofRAW: raw)
             } catch { model.error = message(error) }
@@ -103,7 +111,8 @@ struct PhotoPager: View {
                 ForEach(photos) { photo in
                     PhotoPage(photo: photo, isCurrent: photo.id == current, showsCamera: showsCamera,
                               edited: photo.id == current ? edited : nil,
-                              pick: isPicking && photo.id == current ? { neutralize($0) } : nil)
+                              pick: isPicking && photo.id == current ? { neutralize($0) } : nil,
+                              pickedInVain: pickedInVain)
                         .containerRelativeFrame([.horizontal, .vertical])
                 }
             }
@@ -125,6 +134,7 @@ private struct PhotoPage: View {
     let edited: UIImage?
     /// Takes the spot that is tapped, from 0 to 1. Nil while none is looked for.
     let pick: ((CGPoint) -> Void)?
+    let pickedInVain: Bool
     @State private var camera: UIImage?
     @State private var developed: UIImage?
     @State private var problem: String?
@@ -138,7 +148,7 @@ private struct PhotoPage: View {
 
     private var caption: String {
         if photo.raw == nil { return "JPEG only" }
-        if pick != nil { return "Tap something white or gray" }
+        if pick != nil { return pickedInVain ? "Already neutral or too bright · tap another spot" : "Tap something white or gray" }
         if let problem { return problem }
         if comparing, developed != nil { return "Camera JPEG" }
         let suffix = photo.edits == Edits() ? "" : ", edited"

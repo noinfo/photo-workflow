@@ -99,9 +99,9 @@ func ciImage(_ image: PixelImage) -> CIImage {
         let (a, b) = (before.color(a % 48, a / 48), before.color(b % 48, b / 48))
         return a.max() - a.min() < b.max() - b.min()
     })
-    let balanced = try photo.whiteBalance(
+    let balanced = try #require(photo.whiteBalance(
         at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 9, tint: -20, context: context
-    ) { try photo.image(contrast: 20, warmth: $0, tint: $1) }
+    ) { try photo.image(exposure: -$2, contrast: 20, warmth: $0, tint: $1) })
     let shifted = try cast(photo.image(contrast: 20, warmth: 9, tint: -20), gray)
     #expect(try cast(photo.image(contrast: 20, warmth: balanced.warmth, tint: balanced.tint), gray) < shifted / 3)
     // Going back is exact, because nothing builds on the earlier edits.
@@ -127,12 +127,19 @@ func ciImage(_ image: PixelImage) -> CIImage {
         return a.max() - a.min() < b.max() - b.min()
     })
     let warm = try photo(warmer, lamp), before = try color(warm.image(), gray)
-    let found = try warm.whiteBalance(
-        at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 0, tint: 0, context: context
-    ) { try warm.image(warmth: $0, tint: $1) }
+    func balance(_ exposure: Double) throws -> (warmth: Double, tint: Double)? {
+        try warm.whiteBalance(
+            at: CGPoint(x: (Double(gray % 48) + 0.5) / 48, y: (Double(gray / 48) + 0.5) / 32), warmth: 0, tint: 0, context: context
+        ) { try warm.image(exposure: exposure - $2, warmth: $0, tint: $1) }
+    }
+    let found = try #require(balance(0))
     let after = try color(warm.image(warmth: found.warmth, tint: found.tint), gray)
     #expect(before.x - before.z > 0.1)
     #expect(after.max() - after.min() < 0.03, "\(found) from \(warm.temperature) K: \(before) to \(after)")
+    // So bright that it is plain white in the photo. The RAW still has the color.
+    let burned = try color(warm.image(exposure: 5), gray), fromWhite = try #require(balance(5))
+    #expect(burned.min() > 0.95)
+    #expect(abs(fromWhite.warmth - found.warmth) < 10 && abs(fromWhite.tint - found.tint) < 15, "\(fromWhite), not \(found)")
 }
 
 /// However far the sliders go, brighter must stay brighter, give or take half a step of 8 bits. Otherwise skies get dark rings around the sun.

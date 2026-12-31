@@ -66,15 +66,21 @@ actor Matcher {
         }
     }
 
-    /// The edits with the white balance that makes this spot gray. `spot` goes from 0 to 1, from the top left.
-    func neutralize(_ spot: CGPoint, _ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> Edits {
+    /// The edits with the white balance that makes this spot gray, nil if the spot has no color cast to remove.
+    /// `spot` goes from 0 to 1, from the top left.
+    func neutralize(_ spot: CGPoint, _ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, in library: Library) throws -> Edits? {
         try autoreleasepool {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             var edits = edits
             let found = try photo.whiteBalance(at: spot, warmth: edits.warmth, tint: edits.tint, context: editContext) {
-                edits.warmth = $0
-                edits.tint = $1
-                return try photo.image(edits)
+                var tried = edits
+                (tried.warmth, tried.tint) = ($0, $1)
+                tried.exposure -= $2
+                return try photo.image(tried)
+            }
+            guard let found else {
+                logger.info("\(raw.fileName, privacy: .public): eyedropper found nothing to change")
+                return nil
             }
             (edits.warmth, edits.tint) = (found.warmth, found.tint)
             let result = "\(Int(photo.temperature)) K as shot, temperature \(found.warmth), tint \(found.tint)"

@@ -79,26 +79,40 @@ public final class EditablePhoto {
     }
 
     /// The warmth and tint that make a spot gray. `spot` goes from 0 to 1, from the top left. `image` is this photo
-    /// with a warmth and tint and all other edits.
+    /// with a warmth, a tint and all other edits, developed darker by some stops. Nil if the spot shows no color cast to
+    /// remove, because it is gray already or burned out.
     public func whiteBalance(
         at spot: CGPoint, warmth: Double, tint: Double, context: CIContext,
-        image: (_ warmth: Double, _ tint: Double) throws -> CIImage
-    ) throws -> (warmth: Double, tint: Double) {
+        image: (_ warmth: Double, _ tint: Double, _ darker: Double) throws -> CIImage
+    ) throws -> (warmth: Double, tint: Double)? {
         // Large enough to average out noise, small enough to aim at a shirt button.
         let side = max(5, max(width, height) / 100)
         let area = CGRect(
             x: Int(spot.x * CGFloat(width)) - side / 2, y: Int((1 - spot.y) * CGFloat(height)) - side / 2,
             width: side, height: side
         ).intersection(bounds)
-        guard !area.isEmpty else { return (warmth, tint) }
-        let found = try neutralBalance(from: SIMD2(warmth, tint)) {
+        guard !area.isEmpty else { return nil }
+        func color(_ place: SIMD2<Double>, _ darker: Double) throws -> (cast: SIMD2<Double>, brightest: Double) {
             let pixels = try floatPixels(
-                image($0.x, $0.y).cropped(to: area), width: Int(area.width), height: Int(area.height), context: context
+                image(place.x, place.y, darker).cropped(to: area), width: Int(area.width), height: Int(area.height), context: context
             )
             func mean(_ plane: Plane) -> Double { Double(plane.values.reduce(0, +)) / Double(plane.values.count) }
-            return SIMD2(mean(pixels.planes[1]), mean(pixels.planes[2]))
+            let light = mean(pixels.planes[0]), blue = mean(pixels.planes[1]), red = mean(pixels.planes[2])
+            let green = -(Double(FloatImage.red) * red + Double(FloatImage.blue) * blue) / Double(FloatImage.green)
+            return (SIMD2(blue, red), light + max(red, green, blue))
         }
-        return (found.x, found.y)
+        // What is burned out in the photo looks white in any light. The RAW often still knows its color.
+        let start = SIMD2(warmth, tint)
+        for darker in 0...4 {
+            let before = try color(start, Double(darker)).brightest
+            guard before < 0.95 else { continue }
+            let found = try neutralBalance(from: start) { try color($0, Double(darker)).cast }
+            if try color(found, Double(darker)).brightest >= 0.95 { continue }
+            if found != start { return (found.x, found.y) }
+            // Some looks end below full white, so a light spot that does not react can be burned out too.
+            guard before > 0.8 else { return nil }
+        }
+        return nil
     }
 }
 
