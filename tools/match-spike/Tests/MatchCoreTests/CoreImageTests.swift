@@ -218,8 +218,9 @@ func ciImage(_ image: PixelImage) -> CIImage {
         for y in 0..<a.height { for x in 0..<a.width { sum += distance(a.color(x, y), b.color(x, y)) } }
         return sum / Float(a.width * a.height)
     }
-    // Much closer to the CPU than what it changes.
-    #expect(off(out, wanted) < 0.1 * off(noisy, wanted), "\(off(out, wanted)) of \(off(noisy, wanted))")
+    // The GPU calculates with half precision. That may cost one step of 8 bits, which nobody can see.
+    #expect(off(out, wanted) < 1.0 / 255, "\(off(out, wanted)) of \(off(noisy, wanted))")
+    #expect(off(noisy, wanted) > 5.0 / 255)
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {
