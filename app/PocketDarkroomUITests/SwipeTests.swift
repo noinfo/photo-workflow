@@ -35,6 +35,14 @@ final class SwipeTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
         drag(app, from: 0.8, to: 0.2)
         expect(32, app)
+        // Zoomed in, a drag moves the photo and not the page.
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.doubleTap()
+        drag(app, from: 0.7, to: 0.4)
+        XCTAssertFalse(app.navigationBars["DEMO33"].waitForExistence(timeout: 3), app.debugDescription)
+        middle.doubleTap()
+        drag(app, from: 0.8, to: 0.2)
+        expect(33, app)
     }
 
     func testSharingSelectedPhotos() {
