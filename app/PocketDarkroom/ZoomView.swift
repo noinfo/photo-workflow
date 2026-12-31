@@ -32,6 +32,7 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
     /// The part of the photo in the middle of the screen, from 0 to 1.
     private var middle = CGPoint(x: 0.5, y: 0.5)
     private var isFitting = false
+    private var lastDoubleTap = 0.0
 
     init() {
         super.init(frame: .zero)
@@ -101,7 +102,10 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
 
     @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
         // Two quick tries with the eyedropper are no double tap.
-        guard pick == nil else { return }
+        // While the zoom still moves, the scale already says where it goes, so another tap would turn it around.
+        let now = CACurrentMediaTime()
+        guard pick == nil, now - lastDoubleTap > 0.5 else { return }
+        lastDoubleTap = now
         if zoomScale > 1.01 { return setZoomScale(1, animated: true) }
         let spot = recognizer.location(in: photo), size = CGSize(width: bounds.width / 2, height: bounds.height / 2)
         zoom(to: CGRect(x: spot.x - size.width / 2, y: spot.y - size.height / 2, width: size.width, height: size.height), animated: true)
