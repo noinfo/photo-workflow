@@ -137,7 +137,7 @@ struct PhotoPager: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(photos) { photo in
-                    PhotoPage(photo: photo, isCurrent: photo.id == current, showsCamera: showsCamera,
+                    PhotoPage(photo: photo, isCurrent: photo.id == current, isEditing: edits != nil, showsCamera: showsCamera,
                               edited: photo.id == current ? edited : nil,
                               pick: isPicking && photo.id == current ? { neutralize($0) } : nil,
                               pickedInVain: pickedInVain)
@@ -165,6 +165,7 @@ private struct PhotoPage: View {
     @Environment(AppModel.self) private var model
     let photo: Photo
     let isCurrent: Bool
+    let isEditing: Bool
     let showsCamera: Bool
     /// The newest state while editing.
     let edited: UIImage?
@@ -196,22 +197,12 @@ private struct PhotoPage: View {
     var body: some View {
         ZStack {
             if let image = comparing ? camera : edited ?? developed ?? camera {
-                Image(uiImage: image).resizable().scaledToFit().overlay {
-                    if let pick {
-                        GeometryReader { area in
-                            Color.clear.contentShape(.rect).onTapGesture {
-                                pick(CGPoint(x: $0.x / area.size.width, y: $0.y / area.size.height))
-                            }
-                        }
-                    }
-                }
+                ZoomView(image: image, isCurrent: isCurrent, isEditing: isEditing, pick: pick, isHolding: $isHolding)
             } else if problem == nil {
                 ProgressView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(.rect)
-        .gesture(HoldGesture(isHolding: $isHolding))
         .overlay(alignment: .bottom) {
             Text(caption)
                 .font(.footnote)
@@ -219,6 +210,7 @@ private struct PhotoPage: View {
                 .padding(.vertical, 6)
                 .background(.regularMaterial, in: .capsule)
                 .padding()
+                .allowsHitTesting(false)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(photo.name), \(caption)")
@@ -267,25 +259,6 @@ private struct PhotoPage: View {
 /// The match explains itself in its description, system errors do not.
 private func reason(_ error: any Error) -> String {
     error is any CustomNSError || error is CocoaError ? error.localizedDescription : "\(error)"
-}
-
-/// UIKit's long press, because SwiftUI's stops the scroll view from swiping.
-private struct HoldGesture: UIGestureRecognizerRepresentable {
-    @Binding var isHolding: Bool
-
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let recognizer = UILongPressGestureRecognizer()
-        recognizer.minimumPressDuration = 0.2
-        return recognizer
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        switch recognizer.state {
-        case .began: isHolding = true
-        case .ended, .cancelled, .failed: isHolding = false
-        default: break
-        }
-    }
 }
 
 /// Reads an image at preview size, ready to show.
