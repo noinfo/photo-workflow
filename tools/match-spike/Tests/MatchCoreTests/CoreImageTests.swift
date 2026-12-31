@@ -204,23 +204,36 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(try contrast(clarified(stripes, -100)) < 0.7 * contrast(stripes))
 }
 
-@Test func gpuTakesOutNoiseLikeTheCPU() throws {
-    let context = CIContext(), clean = testImage()
-    var random = SplitMix64(state: 5), rgba = clean.rgba
-    for i in rgba.indices where i % 4 != 3 { rgba[i] = UInt8(min(max(Int(rgba[i]) + Int.random(in: -12...12, using: &random), 0), 255)) }
-    let noisy = PixelImage(width: clean.width, height: clean.height, rgba: rgba), source = FloatImage(noisy)
-    let transfer = DetailTransfer(pieces: [(source, FloatImage(clean))])
-    let wanted = PixelImage(transfer.apply(to: source)), photo = ciImage(noisy)
-    let factors = try transfer.factors(for: photo, times: CIImage(color: .white).cropped(to: photo.extent))
-    let out = try pixels(matched(photo, Alignment(), gain: factors), width: clean.width, height: clean.height, context: context)
-    func off(_ a: PixelImage, _ b: PixelImage) -> Float {
-        var sum: Float = 0
-        for y in 0..<a.height { for x in 0..<a.width { sum += distance(a.color(x, y), b.color(x, y)) } }
-        return sum / Float(a.width * a.height)
+/// Noise and texture are equally strong here. Only the camera JPEG tells which is which.
+@Test func noiseGoesAndTextureStays() throws {
+    let context = CIContext(), width = 256, height = 128
+    var random = SplitMix64(state: 5)
+    func image(noise: Int) -> CIImage {
+        var rgba: [UInt8] = []
+        for i in 0..<(width * height) {
+            let x = i % width, stripe = x < width / 2 ? 0 : (x / 6 % 2 == 0 ? 12 : -12)
+            for _ in 0..<3 { rgba.append(UInt8(128 + stripe + Int.random(in: -noise...noise, using: &random))) }
+            rgba.append(255)
+        }
+        return ciImage(PixelImage(width: width, height: height, rgba: rgba))
     }
-    // The GPU calculates with half precision. That may cost one step of 8 bits, which nobody can see.
-    #expect(off(out, wanted) < 1.0 / 255, "\(off(out, wanted)) of \(off(noisy, wanted))")
-    #expect(off(noisy, wanted) > 5.0 / 255)
+    /// How far the flat left side is from even, and how much the stripes on the right differ, in lightness.
+    func measured(_ image: CIImage) throws -> (noise: Float, stripes: Float) {
+        let light = try floatPixels(image, width: width, height: height, context: context).planes[0].values
+        var noise: Float = 0, bright: Float = 0, dark: Float = 0
+        for y in 20..<108 {
+            for x in 20..<108 { noise += abs(light[y * width + x] - 128.0 / 255) / Float(88 * 88) }
+            for x in 150..<234 {
+                if x / 6 % 2 == 0 { bright += light[y * width + x] / Float(88 * 42) } else { dark += light[y * width + x] / Float(88 * 42) }
+            }
+        }
+        return (noise, bright - dark)
+    }
+    let noisy = image(noise: 16), clean = image(noise: 0), even = CIImage(color: .white).cropped(to: noisy.extent)
+    let factors = try detailFactors(for: noisy, like: clean, times: even)
+    let before = try measured(noisy), after = try measured(matched(noisy, Alignment(), gain: factors)), wanted = try measured(clean)
+    #expect(after.noise < 0.35 * before.noise, "\(after.noise) of \(before.noise)")
+    #expect(abs(after.stripes / wanted.stripes - 1) < 0.2, "\(after.stripes) instead of \(wanted.stripes)")
 }
 
 @Test func gpuPutsTheMatchInTheSamePlace() throws {

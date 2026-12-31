@@ -66,6 +66,10 @@ struct PhotoPager: View {
         // What is on screen first. While a slider moves, the rest of the photo waits for it to stop.
         .task(id: Wanted(shown: shown, photo: current, saved: edits == nil ? photo?.edits : nil, look: look)) {
             await showDetail()
+            // The sharp part covers the screen, so the rest can wait until the slider really rests. Developing it makes the
+            // next change of the sharp part slower.
+            if look != nil, edits != nil, cropShape == nil,
+               (try? await Task.sleep(for: .milliseconds(500))) == nil { return }
             await showEdits()
         }
         .onChange(of: current) {

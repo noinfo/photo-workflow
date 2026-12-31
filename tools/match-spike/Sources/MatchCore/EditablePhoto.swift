@@ -61,17 +61,8 @@ public final class EditablePhoto {
         let gain = match.gain.clampedToExtent().transformed(by: scale).cropped(to: bounds)
         self.match = (match.fit, match.map, gain)
         guard let camera else { return }
-        // Measured in nine places, like in `matchedImage`, but put on as factors, so that edits cannot bring the noise back.
-        let photo = try placed(raw(), match.fit, gain: gain), w = min(640, width / 6), h = min(640, height / 6)
-        var pieces: [(matched: FloatImage, jpeg: FloatImage)] = []
-        for row in 0..<3 { for column in 0..<3 {
-            let area = CGRect(x: (width - w) * column / 2, y: (height - h) * row / 2, width: w, height: h)
-            func piece(_ image: CIImage) throws -> FloatImage {
-                try floatPixels(image.cropped(to: area), width: w, height: h, context: context)
-            }
-            try pieces.append((piece(photo), piece(camera)))
-        } }
-        let factors = try DetailTransfer(pieces: pieces).factors(for: photo, times: gain)
+        // Kept as factors, so that edits cannot bring the noise back.
+        let factors = try detailFactors(for: placed(raw(), match.fit, gain: gain), like: camera, times: gain)
         self.match = (match.fit, match.map, try stored(factors, context: context))
     }
 
@@ -285,40 +276,41 @@ func matched(_ cube: CIImage, _ alignment: Alignment, gain: CIImage) throws -> C
     return output
 }
 
-extension DetailTransfer {
-    /// `apply` on the GPU. Returns the factors that `matched` puts on the photo instead of `gain` to get the same result.
-    /// `photo` already has `gain`.
-    func factors(for photo: CIImage, times gain: CIImage) throws -> CIImage {
-        let extent = photo.extent
-        func run(_ name: String, _ arguments: [Any], reach: CGFloat = 0) throws -> CIImage {
-            let table = CGRect(x: 0, y: 0, width: Self.bins, height: 1)
-            guard let output = try kernel(name).apply(
-                // Only the last step has a table, in the fifth place.
-                extent: extent, roiCallback: { $0 == 4 ? table : $1.insetBy(dx: -reach, dy: -reach) }, arguments: arguments
-            ) else { throw CocoaError(.featureUnsupported) }
-            return output
-        }
-        func smoothed(_ image: CIImage, _ step: Int) throws -> CIImage {
-            let step = CGFloat(step)
-            let across = try run("spline", [image.clampedToExtent(), CIVector(x: step, y: 0)], reach: 2 * step)
-            return try run("spline", [across.clampedToExtent(), CIVector(x: 0, y: step)], reach: 2 * step)
-        }
-        guard let encoded = photo.matchedFromWorkingSpace(to: matchSpace) else { throw CocoaError(.featureUnsupported) }
-        var smoother = [try run("planes", [encoded])]
-        for level in 0..<Self.levels { smoother.append(try smoothed(smoother[level], 1 << level)) }
-        var sum = smoother[Self.levels]
-        for level in 0..<Self.levels {
-            let fine = smoother[level], coarse = smoother[level + 1]
-            let power = try smoothed(smoothed(run("power", [fine, coarse]), 1 << level), 2 << level)
-            let table: [Float] = (0..<Self.bins).flatMap { bin -> [Float] in (0..<3).map { gains[$0][level][bin] } + [1] }
-            let image = CIImage(
-                bitmapData: table.withUnsafeBytes { Data($0) }, bytesPerRow: Self.bins * 16,
-                size: CGSize(width: Self.bins, height: 1), format: .RGBAf, colorSpace: nil
-            )
-            sum = try run("addBand", [sum, fine, coarse, power, image])
-        }
-        return try run("factors", [sum, encoded, gain])
+/// Brings noise and fine detail of a photo to the level of the camera JPEG, place by place. Returns the factors that
+/// `matched` puts on the photo instead of `gain`, which `photo` already has.
+///
+/// The bands are those of `DetailTransfer`. That one learns one strength for all places that look equally busy in the
+/// RAW, and there noise looks like texture: with both in a photo, much of the noise stayed.
+func detailFactors(for photo: CIImage, like camera: CIImage, times gain: CIImage) throws -> CIImage {
+    let extent = photo.extent
+    func run(_ name: String, _ arguments: [Any], reach: CGFloat = 0) throws -> CIImage {
+        guard let output = try kernel(name).apply(
+            extent: extent, roiCallback: { $1.insetBy(dx: -reach, dy: -reach) }, arguments: arguments
+        ) else { throw CocoaError(.featureUnsupported) }
+        return output
     }
+    func smoothed(_ image: CIImage, _ step: Int) throws -> CIImage {
+        let step = CGFloat(step)
+        let across = try run("spline", [image.clampedToExtent(), CIVector(x: step, y: 0)], reach: 2 * step)
+        return try run("spline", [across.clampedToExtent(), CIVector(x: 0, y: step)], reach: 2 * step)
+    }
+    /// The image, and what is left of it after each band is taken out.
+    func layers(_ encoded: CIImage) throws -> [CIImage] {
+        var layers = [try run("planes", [encoded])]
+        for level in 0..<DetailTransfer.levels { layers.append(try smoothed(layers[level], 1 << level)) }
+        return layers
+    }
+    func power(_ layers: [CIImage], _ level: Int) throws -> CIImage {
+        try smoothed(smoothed(run("power", [layers[level], layers[level + 1]]), 1 << level), 2 << level)
+    }
+    guard let encoded = photo.matchedFromWorkingSpace(to: matchSpace), let camera = camera.matchedFromWorkingSpace(to: matchSpace)
+    else { throw CocoaError(.featureUnsupported) }
+    let own = try layers(encoded), wanted = try layers(camera)
+    var sum = own[DetailTransfer.levels]
+    for level in 0..<DetailTransfer.levels {
+        sum = try run("addBand", [sum, own[level], own[level + 1], power(own, level), power(wanted, level)])
+    }
+    return try run("factors", [sum, encoded, gain])
 }
 
 /// Calculated once and kept, in memory that the GPU uses directly: about 160 MB for 20 megapixels.
@@ -339,7 +331,7 @@ private func stored(_ image: CIImage, context: CIContext) throws -> CIImage {
 /// Compiled when first used, because Swift packages cannot build Core Image kernels.
 /// Each kernel is compiled on its own. Core Image cannot always tell kernels from the same text apart, and then runs one
 /// with the inputs of another: the colors are wrong, or Metal's checks stop the app.
-/// 0.004 is `GainMap.floor`. The steps from "planes" on are those of `DetailTransfer.apply`. The alignment counts y from the top, Core Image from the bottom.
+/// 0.004 is `GainMap.floor`. The steps from "planes" on belong to `detailFactors`. The alignment counts y from the top, Core Image from the bottom.
 private let kernels = Result<[CIKernel], any Error> {
     let parts = """
         #include <CoreImage/CoreImage.h>
@@ -433,17 +425,13 @@ private let kernels = Result<[CIKernel], any Error> {
 
         [[stitchable]] float4 addBand(
             coreimage::sampler sum, coreimage::sampler fine, coreimage::sampler coarse, coreimage::sampler power,
-            coreimage::sampler table, coreimage::destination dest
+            coreimage::sampler wanted, coreimage::destination dest
         ) {
             float3 band = fine.sample(fine.transform(dest.coord())).rgb - coarse.sample(coarse.transform(dest.coord())).rgb;
-            float3 levels = sqrt(max(power.sample(power.transform(dest.coord())).rgb, float3(0)));
-            float3 position = clamp(2 * log2(max(levels, float3(0.25)) / 0.25), 0.0, 15.0);
-            float3 low = min(floor(position), float3(14)), gain;
-            for (int i = 0; i < 3; i++) {
-                float a = table.sample(table.transform(float2(low[i] + 0.5, 0.5)))[i];
-                float b = table.sample(table.transform(float2(low[i] + 1.5, 0.5)))[i];
-                gain[i] = mix(a, b, position[i] - low[i]);
-            }
+            float3 own = power.sample(power.transform(dest.coord())).rgb, camera = wanted.sample(wanted.transform(dest.coord())).rgb;
+            // Never all of it, or shadows that are plain black in the JPEG would stay flat when they are brightened.
+            // Color only gets calmer or slightly stronger.
+            float3 gain = clamp(sqrt((camera + 0.02) / (own + 0.02)), float3(0.15, 0.1, 0.1), float3(4, 1.5, 1.5));
             return float4(sum.sample(sum.transform(dest.coord())).rgb + band * gain, 1);
         }
 
