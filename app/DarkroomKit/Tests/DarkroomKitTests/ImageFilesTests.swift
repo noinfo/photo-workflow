@@ -1,5 +1,6 @@
 #if canImport(ImageIO)
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import Testing
@@ -100,5 +101,21 @@ import Testing
     #expect(try quarters(tilted).colors == [0, 1, 2, 3])
     #expect(try quarters(Crop(left: 0.5, bottom: 0.5)).colors == [1, 1, 1, 1])
     #expect(try quarters(Crop(left: 0.5, bottom: 0.5)).size == CGSize(width: 30, height: 20))
+    // Zoomed in, a part must show what is there in the whole.
+    for crop in [Crop(), crop, tilted, Crop(left: 0.2, top: 0.1, turns: 1)] {
+        let cropped = photo.cropped(crop)
+        let whole = CIImage(cgImage: try #require(cropped)), full = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let rect = CGRect(x: 0.6, y: 0.1, width: 0.3, height: 0.2), context = CIContext()
+        func average(_ image: CIImage) -> [Int] {
+            let mean = image.applyingFilter("CIAreaAverage", parameters: ["inputExtent": CIVector(cgRect: image.extent)])
+            var out = [UInt8](repeating: 0, count: 4)
+            context.render(mean, toBitmap: &out, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: space)
+            return out.map { Int($0) }
+        }
+        let one = average(CIImage(cgImage: photo).part(rect, of: crop, largestWidth: 1000))
+        let other = average(whole.part(rect, of: Crop(), largestWidth: 1000))
+        for channel in 0..<4 { #expect(abs(one[channel] - other[channel]) < 25, "\(crop): \(one), not \(other)") }
+        #expect(CIImage(cgImage: photo).part(full, of: crop, largestWidth: 20).extent.width == 20)
+    }
 }
 #endif

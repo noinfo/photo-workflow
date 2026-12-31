@@ -35,6 +35,22 @@ public final class EditablePhoto {
         }
     }
 
+    /// The same photo with all pixels of the RAW, to look at a part of it or to export it. Not for the eyedropper.
+    ///
+    /// The match still comes from the small one. What it knows of the finest detail is what the RAW itself has.
+    public func enlarged() throws -> EditablePhoto { try EditablePhoto(enlarging: self) }
+
+    private init(enlarging small: EditablePhoto) throws {
+        url = small.url
+        filter = try neutralFilter(url)
+        (exposure, temperature, tint) = (small.exposure, small.temperature, small.tint)
+        let size = try MatchCore.developed(filter, url).extent.size
+        (width, height) = (Int(size.width), Int(size.height))
+        guard let match = small.match else { return }
+        let scale = CGAffineTransform(scaleX: size.width / CGFloat(small.width), y: size.height / CGFloat(small.height))
+        self.match = (match.fit, match.map, match.gain.clampedToExtent().transformed(by: scale).cropped(to: bounds))
+    }
+
     /// Width divided by height.
     public var aspect: Double { Double(width) / Double(height) }
 

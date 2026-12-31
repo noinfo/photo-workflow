@@ -18,7 +18,7 @@ actor Matcher {
     private let editContext = CIContext(options: [.cacheIntermediates: true])
 
     /// The photo that was edited last. Only one, because it keeps several hundred MB.
-    private var editing: (raw: Asset, jpeg: Asset?, photo: EditablePhoto)? {
+    private var editing: (raw: Asset, jpeg: Asset?, photo: EditablePhoto, full: EditablePhoto?)? {
         didSet { if editing == nil { editContext.clearCaches() } }
     }
 
@@ -66,12 +66,40 @@ actor Matcher {
         }
     }
 
+    /// What is on screen while zoomed in, from all pixels of the RAW.
+    func detail(_ raw: Asset, matchedTo jpeg: Asset?, edits: Edits, look: Look, in library: Library) throws -> CGImage {
+        try Task.checkCancellation()
+        return try autoreleasepool {
+            let photo = try editable(raw, matchedTo: jpeg, in: library)
+            let clock = ContinuousClock(), start = clock.now
+            defer { logger.info("\(raw.fileName, privacy: .public): detail \(milliseconds(clock.now - start), privacy: .public)") }
+            let full = try editing?.full ?? photo.enlarged()
+            editing?.full = full
+            return try rendered(full.image(edits).part(look.part, of: edits.crop, largestWidth: look.width), with: editContext)
+        }
+    }
+
+    /// The same part of the camera JPEG, to compare.
+    func detail(ofCamera jpeg: Asset, crop: Crop, look: Look, in library: Library) throws -> CGImage {
+        try Task.checkCancellation()
+        defer { context.clearCaches() }
+        return try autoreleasepool {
+            try rendered(cameraJPEG(library.original(jpeg)).part(look.part, of: crop, largestWidth: look.width), with: context)
+        }
+    }
+
+    private func rendered(_ image: CIImage, with context: CIContext) throws -> CGImage {
+        guard let pixels = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return pixels
+    }
+
     /// A higher quality takes longer for a straightened photo.
     private func pixels(_ photo: EditablePhoto, _ edits: Edits, quality: CGInterpolationQuality) throws -> CGImage {
-        let image = try photo.image(edits)
-        guard let whole = editContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: matchSpace),
-              let cropped = whole.cropped(edits.crop, quality: quality)
-        else { throw CocoaError(.fileReadCorruptFile) }
+        guard let cropped = try rendered(photo.image(edits), with: editContext).cropped(edits.crop, quality: quality) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         return cropped
     }
 
@@ -104,7 +132,7 @@ actor Matcher {
         }
         let photo = try EditablePhoto(library.original(raw), longEdge: Self.longEdge, match: match, context: editContext)
         logger.info("\(raw.fileName, privacy: .public): ready to edit \(milliseconds(clock.now - start), privacy: .public)")
-        editing = (raw, jpeg, photo)
+        editing = (raw, jpeg, photo, nil)
         return photo
     }
 

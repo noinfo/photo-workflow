@@ -90,6 +90,16 @@ func ciImage(_ image: PixelImage) -> CIImage {
     #expect(lifted.dark > 0.02 && lifted.dark > lifted.bright)
     let stronger = try change(photo.image(contrast: 100)), flatter = try change(photo.image(contrast: -100))
     #expect(stronger.bright - stronger.dark > 0.02 && flatter.bright - flatter.dark < -0.02)
+    // At full size it is the same photo, with more to see.
+    let full = try photo.enlarged()
+    #expect(try full.image().extent.size == CGSize(width: 960, height: 640))
+    for edited in [try (photo.image(), full.image()), try (photo.image(exposure: -1, highlights: -60, shadows: 60, warmth: 20, clarity: 50),
+                                                         full.image(exposure: -1, highlights: -60, shadows: 60, warmth: 20, clarity: 50))] {
+        let small = try pixels(edited.0, width: 48, height: 32, context: context)
+        let large = try pixels(edited.1, width: 48, height: 32, context: context)
+        let off = (0..<(48 * 32)).map { distance(small.color($0 % 48, $0 / 48), large.color($0 % 48, $0 / 48)) }
+        #expect(off.reduce(0, +) / Float(off.count) < 0.02)
+    }
     // The eyedropper, on the place that is closest to gray anyway, after both sliders were moved.
     func cast(_ image: CIImage, _ i: Int) throws -> Float {
         let color = try pixels(image, width: 48, height: 32, context: context).color(i % 48, i / 48)

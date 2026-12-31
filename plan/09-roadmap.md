@@ -219,7 +219,7 @@ Third slice, asked for by the user: a white balance eyedropper and clarity. The 
 
 Fourth slice: cropping with fixed or free shapes, quarter turns, mirroring, straightening up to 15°, and guide lines (thirds, Fibonacci spiral). Turning the photo twice and mirroring it is the same as flipping it upside down, so there is no button for that. The crop is stored as insets of the turned photo and applied last. A small crop is still only cut out of the 2048 px preview, until the full-size export.
 
-Fifth slice, asked for by the user: pinch, drag and double tap to look closer, while viewing and while editing. It enlarges the 2048 px preview, so there is no more detail to see yet. That comes with developing at full size.
+Fifth slice, asked for by the user: pinch, drag and double tap to look closer, while viewing and while editing. Once the photo rests, the part on screen is developed again from all pixels of the RAW and laid over the 2048 px preview. The match still comes from the preview, so the finest detail has no camera sharpening yet.
 
 First slice of Phase 3 written ahead of the remaining Phase 2 sliders, so that photos can leave the app: select in the grid or take the photo on screen, and share at 2048 px in sRGB through the system's share sheet. Edited photos go out as edited, others as the camera JPEG. Capture data is kept, location, maker notes and serial numbers are not. The grid now shows whole photos in lines of equal height instead of cropped squares. Still missing from 07: presets, watermark, credit, name patterns, outbox.
 
