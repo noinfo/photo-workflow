@@ -49,7 +49,7 @@ public final class EditablePhoto {
     private init(enlarging small: EditablePhoto, camera: CIImage?, context: CIContext) throws {
         self.small = small
         url = small.url
-        filter = try neutralFilter(url)
+        filter = try neutralFilter(url, newest: true)
         (exposure, temperature, tint) = (small.exposure, small.temperature, small.tint)
         let own = try MatchCore.developed(filter, url).extent.size
         let camera = camera.flatMap { $0.extent.width > 0.95 * own.width && $0.extent.height > 0.95 * own.height ? $0 : nil }
@@ -64,6 +64,11 @@ public final class EditablePhoto {
         // Kept as factors, so that edits cannot bring the noise back.
         let factors = try detailFactors(for: placed(raw(), match.fit, gain: gain), like: camera, times: gain)
         self.match = (match.fit, match.map, try stored(factors, context: context))
+    }
+
+    /// For the log.
+    public var decoder: String {
+        "RAW \(filter.decoderVersion.rawValue), noise reduction \(filter.luminanceNoiseReductionAmount)"
     }
 
     /// Width divided by height.

@@ -25,6 +25,9 @@ actor Matcher {
         didSet { if editing == nil { editContext.clearCaches() } }
     }
 
+    /// Those of the last `detail`, for the log.
+    private var detailEdits = Edits()
+
     /// Goes up whenever the app leaves or returns to the screen. The system refuses graphics work in the background,
     /// and an image from that time may be black, so nothing is kept unless this was even and did not change.
     static let screenChanges = Atomic(0)
@@ -77,6 +80,7 @@ actor Matcher {
             let full = try editing?.full ?? enlarged(photo, raw, matchedTo: jpeg, in: library)
             let clock = ContinuousClock(), start = clock.now
             defer { logger.info("\(raw.fileName, privacy: .public): detail \(milliseconds(clock.now - start), privacy: .public)") }
+            detailEdits = edits
             return try rendered(full.image(edits).part(look.part, of: edits.crop, largestWidth: look.width), with: editContext)
         }
     }
@@ -88,7 +92,8 @@ actor Matcher {
         let full = try photo.enlarged(camera: jpeg.map { try cameraJPEG(library.original($0)) }, context: editContext)
         guard changes.isMultiple(of: 2), changes == Self.screenChanges.load(ordering: .relaxed) else { throw CancellationError() }
         editing?.full = full
-        logger.info("\(raw.fileName, privacy: .public): full size ready \(milliseconds(clock.now - start), privacy: .public)")
+        let time = milliseconds(clock.now - start)
+        logger.info("\(raw.fileName, privacy: .public): full size ready \(time, privacy: .public), \(full.decoder, privacy: .public)")
         return full
     }
 
@@ -97,7 +102,16 @@ actor Matcher {
         try Task.checkCancellation()
         defer { context.clearCaches() }
         return try autoreleasepool {
-            try rendered(cameraJPEG(library.original(jpeg)).part(look.part, of: crop, largestWidth: look.width), with: context)
+            let camera = try cameraJPEG(library.original(jpeg)).part(look.part, of: crop, largestWidth: look.width)
+            #if DEBUG
+            if let full = editing?.full, editing?.jpeg == jpeg {
+                let photos = try [Edits(), detailEdits].map { try full.image($0).part(look.part, of: crop, largestWidth: look.width) }
+                let levels = try grain([camera] + photos, context: editContext).map { $0.formatted(.number.precision(.fractionLength(2))) }
+                let text = "JPEG \(levels[0]), RAW \(levels[1]), with edits \(levels[2])"
+                logger.info("\(jpeg.fileName, privacy: .public): noise in the middle: \(text, privacy: .public)")
+            }
+            #endif
+            return try rendered(camera, with: context)
         }
     }
 
