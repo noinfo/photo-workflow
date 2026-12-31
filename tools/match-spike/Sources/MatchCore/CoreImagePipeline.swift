@@ -210,20 +210,6 @@ public func editTests(
     return (tests, recovered)
 }
 
-/// How grainy images of the same place are, in levels of 8 bits, for the log. Measured in the middle, where the first
-/// one is calmest.
-public func grain(_ images: [CIImage], context: CIContext) throws -> [Double] {
-    guard let extent = images.first?.extent else { return [] }
-    let width = min(512, Int(extent.width)), height = min(512, Int(extent.height))
-    let area = CGRect(x: (Int(extent.width) - width) / 2, y: (Int(extent.height) - height) / 2, width: width, height: height)
-    let powers = try images.map { image -> [Float] in
-        var light = try floatPixels(image.cropped(to: area), width: width, height: height, context: context).planes[0]
-        return light.splitBand(0).localPower(0).values
-    }
-    let calm = powers[0].indices.sorted { powers[0][$0] < powers[0][$1] }.prefix(width * height / 4)
-    return powers.map { power in (calm.reduce(0) { $0 + Double(power[$1]) } / Double(max(calm.count, 1))).squareRoot() * 255 }
-}
-
 /// Applies the cube on the GPU, in the encoded space it was fitted in.
 public func applying(_ lut: LUT3D, to image: CIImage) -> CIImage {
     let filter = CIFilter.colorCubeWithColorSpace()

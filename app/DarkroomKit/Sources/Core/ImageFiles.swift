@@ -3,10 +3,10 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// Writes a smaller JPEG for other people: upright, in sRGB, because some apps ignore any other color space.
+/// Writes a JPEG for other people, not larger than `source`: upright, in sRGB, because some apps ignore any other color space.
 /// Capture data comes from `original`, the camera's file, and only what is listed here: never the location, the maker
 /// notes or serial numbers.
-public func writeShareCopy(of source: URL, original: URL, to target: URL, longEdge: Int = 2048) throws {
+public func writeShareCopy(of source: URL, original: URL, to target: URL, longEdge: Int = 2048, quality: Double = 0.9) throws {
     let options = [
         kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceThumbnailMaxPixelSize: longEdge,
@@ -20,7 +20,7 @@ public func writeShareCopy(of source: URL, original: URL, to target: URL, longEd
     else { throw CocoaError(.fileReadCorruptFile) }
     canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
 
-    var properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9]
+    var properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
     if let camera = CGImageSourceCreateWithURL(original as CFURL, nil),
        let all = CGImageSourceCopyPropertiesAtIndex(camera, 0, nil) as? [CFString: Any] {
         for (group, keys) in sharedProperties {

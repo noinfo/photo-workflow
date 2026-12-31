@@ -45,11 +45,12 @@ struct PhotoGrid: View {
         .toolbar {
             if let selection {
                 Button("Select all") { self.selection = Set(visible.map(\.id)) }
-                Button("Share \(selection.count)") {
-                    model.share(photos.filter { selection.contains($0.id) })
+                ShareMenu(title: "Share \(selection.count)") {
                     self.selection = nil
+                    return photos.filter { selection.contains($0.id) }
                 }
-                .disabled(selection.isEmpty || model.preparing != nil)
+                .labelStyle(.titleOnly)
+                .disabled(selection.isEmpty)
                 Button("Cancel") { self.selection = nil }
             } else {
                 Button("Select") { selection = [] }.disabled(photos.isEmpty)

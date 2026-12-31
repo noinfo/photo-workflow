@@ -43,6 +43,10 @@ import Testing
     #expect(exif?[kCGImagePropertyExifBodySerialNumber] == nil)
     #expect((all[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel] as? String == "DSC-RX100M7A")
     #expect(all[kCGImagePropertyGPSDictionary] == nil)
+    try writeShareCopy(of: original, original: original, to: copy, longEdge: 100_000)
+    let fullSize = try #require(CGImageSourceCreateWithURL(copy as CFURL, nil))
+    let whole = try #require(CGImageSourceCopyPropertiesAtIndex(fullSize, 0, nil) as? [CFString: Any])
+    #expect(whole[kCGImagePropertyPixelWidth] as? Int == 400 && whole[kCGImagePropertyPixelHeight] as? Int == 600)
     #expect(throws: (any Error).self) { try writeShareCopy(of: folder, original: original, to: copy) }
 }
 
