@@ -72,16 +72,14 @@ actor Matcher {
         try autoreleasepool {
             let photo = try editable(raw, matchedTo: jpeg, in: library)
             var edits = edits
-            let found = try photo.whiteBalance(at: spot, warmth: edits.warmth, tint: edits.tint, context: editContext) {
+            let (found, trace) = try photo.whiteBalance(at: spot, warmth: edits.warmth, tint: edits.tint, context: editContext) {
                 var tried = edits
                 (tried.warmth, tried.tint) = ($0, $1)
                 tried.exposure -= $2
                 return try photo.image(tried)
             }
-            guard let found else {
-                logger.info("\(raw.fileName, privacy: .public): eyedropper found nothing to change")
-                return nil
-            }
+            logger.info("\(raw.fileName, privacy: .public): eyedropper \(trace, privacy: .public)")
+            guard let found else { return nil }
             (edits.warmth, edits.tint) = (found.warmth, found.tint)
             let result = "\(Int(photo.temperature)) K as shot, temperature \(found.warmth), tint \(found.tint)"
             logger.info("\(raw.fileName, privacy: .public): eyedropper \(result, privacy: .public)")

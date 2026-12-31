@@ -79,19 +79,19 @@ public final class EditablePhoto {
     }
 
     /// The warmth and tint that make a spot gray. `spot` goes from 0 to 1, from the top left. `image` is this photo
-    /// with a warmth, a tint and all other edits, developed darker by some stops. Nil if the spot shows no color cast to
-    /// remove, because it is gray already or burned out.
+    /// with a warmth, a tint and all other edits, developed darker by some stops. Finds nil if the spot shows no color
+    /// cast to remove, because it is gray already or burned out. `trace` says for the log how it got there.
     public func whiteBalance(
         at spot: CGPoint, warmth: Double, tint: Double, context: CIContext,
         image: (_ warmth: Double, _ tint: Double, _ darker: Double) throws -> CIImage
-    ) throws -> (warmth: Double, tint: Double)? {
+    ) throws -> (found: (warmth: Double, tint: Double)?, trace: String) {
         // Large enough to average out noise, small enough to aim at a shirt button.
         let side = max(5, max(width, height) / 100)
         let area = CGRect(
             x: Int(spot.x * CGFloat(width)) - side / 2, y: Int((1 - spot.y) * CGFloat(height)) - side / 2,
             width: side, height: side
         ).intersection(bounds)
-        guard !area.isEmpty else { return nil }
+        guard !area.isEmpty else { return (nil, "outside the photo") }
         func color(_ place: SIMD2<Double>, _ darker: Double) throws -> (cast: SIMD2<Double>, brightest: Double) {
             let pixels = try floatPixels(
                 image(place.x, place.y, darker).cropped(to: area), width: Int(area.width), height: Int(area.height), context: context
@@ -101,18 +101,27 @@ public final class EditablePhoto {
             let green = -(Double(FloatImage.red) * red + Double(FloatImage.blue) * blue) / Double(FloatImage.green)
             return (SIMD2(blue, red), light + max(red, green, blue))
         }
+        func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(3)).locale(Locale(identifier: "en"))) }
         // What is burned out in the photo looks white in any light. The RAW often still knows its color.
-        let start = SIMD2(warmth, tint)
-        for darker in 0...4 {
-            let before = try color(start, Double(darker)).brightest
-            guard before < 0.95 else { continue }
-            let found = try neutralBalance(from: start) { try color($0, Double(darker)).cast }
-            if try color(found, Double(darker)).brightest >= 0.95 { continue }
-            if found != start { return (found.x, found.y) }
+        let start = SIMD2(warmth, tint), burnedOut = 0.95
+        var closest: SIMD2<Double>?, trace: [String] = []
+        for darker in 0...8 {
+            let before = try color(start, Double(darker))
+            trace.append("\(darker) stops darker: light \(text(before.brightest)), blue \(text(before.cast.x)), red \(text(before.cast.y))")
+            let found = try neutralBalance(from: start) {
+                let tried = try color($0, Double(darker))
+                return tried.brightest < burnedOut ? tried.cast : nil
+            }
+            guard let found else { continue }
+            trace.append("closest \(found.place.x) \(found.place.y) with \(text(found.cast))")
+            if found.place != start {
+                if found.cast < 2 * neutralEnough { return ((found.place.x, found.place.y), trace.joined(separator: ", ")) }
+                closest = closest ?? found.place
+            }
             // Some looks end below full white, so a light spot that does not react can be burned out too.
-            guard before > 0.8 else { return nil }
+            guard before.brightest > 0.8 else { break }
         }
-        return nil
+        return (closest.map { ($0.x, $0.y) }, trace.joined(separator: ", "))
     }
 }
 
