@@ -50,7 +50,10 @@ import Testing
     let colors: [[UInt8]] = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 255]]
     let space = CGColorSpace(name: CGColorSpace.sRGB)!, info = CGImageAlphaInfo.noneSkipLast.rawValue
     // From the top left in reading order.
-    let bytes = (0..<(60 * 40)).flatMap { colors[$0 / 60 / 20 * 2 + $0 % 60 / 30] }
+    var bytes: [UInt8] = []
+    for y in 0..<40 {
+        for x in 0..<60 { bytes += colors[y / 20 * 2 + x / 30] }
+    }
     let provider = CGDataProvider(data: Data(bytes) as CFData)!
     let photo = CGImage(
         width: 60, height: 40, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 240, space: space,
@@ -67,12 +70,24 @@ import Testing
             )
             context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
+        func color(_ x: Int, _ y: Int) -> [Int] {
+            let start = (y * width + x) * 4
+            return out[start..<(start + 3)].map { Int($0) }
+        }
         // Every color has at least one full channel.
-        #expect((0..<(width * height)).allSatisfy { out[($0 * 4)..<($0 * 4 + 3)].max()! > 120 }, "dark border")
-        return (CGSize(width: width, height: height), [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in
-            let i = (height * y / 4 * width + width * x / 4) * 4
-            return colors.firstIndex { color in (0..<3).allSatisfy { abs(Int(color[$0]) - Int(out[i + $0])) < 8 } }
-        })
+        var darkest = 255
+        for y in 0..<height {
+            for x in 0..<width { darkest = min(darkest, color(x, y).max() ?? 0) }
+        }
+        #expect(darkest > 120, "dark border")
+        var found: [Int?] = []
+        for (x, y) in [(1, 1), (3, 1), (1, 3), (3, 3)] {
+            let seen = color(width * x / 4, height * y / 4)
+            found.append(colors.firstIndex { (known: [UInt8]) -> Bool in
+                (0..<3).allSatisfy { (i: Int) -> Bool in abs(Int(known[i]) - seen[i]) < 8 }
+            })
+        }
+        return (CGSize(width: width, height: height), found)
     }
     var crop = Crop()
     #expect(try quarters(crop).colors == [0, 1, 2, 3])
